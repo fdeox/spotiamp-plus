@@ -14,6 +14,8 @@
   /** @type {Record<string, string[]>} */
   const NOTES = {
     "0.7.14": [
+      "<b>Portable mode</b> 🎒 Right-click > <i>Portable mode</i> keeps the settings, history, skins and your Spotify sign-in in a <i>data</i> folder next to the app instead of AppData, so the whole folder can go on a USB stick. There's a ready portable zip on the Releases page too: unzip it anywhere and it starts portable.",
+      "<b>Ctrl+C copies the Spotify link</b> 🔗 of the song playing, from any window, or in the playlist of the songs you selected, one link a line. On a radio station it copies the station's address. Text you selected (a lyric line) is still copied as text.",
       "<b>The Library in a narrow window</b> 📚 keeps its list in sight: the tree on the left gives way first, instead of the whole right side vanishing until the divider was dragged back. The columns squeeze in too, so you see the titles and lengths without scrolling sideways, and widen again with the window.",
       "<b>Cherry, Amber and Emerald</b> 🎨 dress the Library, lyrics, album art and visualizer in their own colours again, instead of the classic skin's blue grey frame.",
       "<b>When Spotify holds songs back</b>, Spotiamp+ now reads why. If it's Spotify's limit after many requests, it keeps asking for the same song for up to a minute, which is about how long that lasts, instead of giving up after 18 seconds. If it's the account, which waiting doesn't fix, it offers Spotify Soloist and Free Mode right away.",
@@ -156,6 +158,7 @@
     ["F", "Love a song ♡"],
     ["Z X C V B", "Previous, play, pause, stop, next"],
     ["Ctrl+V", "Stop after the current song"],
+    ["Ctrl+C", "Copy the Spotify link"],
     ["Ctrl+J", "Jump to a time in the song"],
     ["← →", "Seek 5 seconds"],
     ["↑ ↓ / wheel", "Volume"],
@@ -180,6 +183,7 @@
         ["Ctrl+V", "Stop after the current song"],
         ["S / R", "Shuffle, repeat"],
         ["F", "Love the song ♡ (in the playlist: the selected ones)"],
+        ["Ctrl+C", "Copy the song's Spotify link (in the playlist: the selected ones)"],
       ],
     },
     {

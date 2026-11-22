@@ -51,6 +51,7 @@ mod playlist_window;
 mod radio;
 mod radio_guide;
 mod settings;
+mod portable;
 mod smtc;
 mod smtc_publish;
 mod soloist;
@@ -793,6 +794,9 @@ pub fn run() {
             global_keys::set_global_hotkeys,
             taskbar::taskbar_update,
             diagnostics::copy_diagnostics,
+            diagnostics::copy_text,
+            portable::portable_status,
+            portable::set_portable,
             whatsnew_window::show_whats_new,
             whatsnew_window::close_whats_new,
             whatsnew_window::check_whats_new,

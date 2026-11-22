@@ -15,6 +15,14 @@ pub fn copy_diagnostics(error: Option<String>) -> Result<(), String> {
     write_clipboard(&text)
 }
 
+/// Text onto the clipboard from any window (Ctrl+C's links): the web page's
+/// clipboard wants its own window focused, which a key passed on from another
+/// window doesn't give.
+#[tauri::command]
+pub fn copy_text(text: String) -> Result<(), String> {
+    write_clipboard(&text)
+}
+
 fn build(error: Option<&str>) -> String {
     let settings = Settings::current().clone();
     let player = &settings.player;

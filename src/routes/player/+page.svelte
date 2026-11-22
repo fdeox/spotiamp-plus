@@ -24,7 +24,7 @@
   import NumberDisplay from "../../NumberDisplay.svelte";
   import { onMount, untrack } from "svelte";
   import { emit, listen } from "@tauri-apps/api/event";
-  import { ask } from "@tauri-apps/plugin-dialog";
+  import { ask, message } from "@tauri-apps/plugin-dialog";
   import { relaunch } from "@tauri-apps/plugin-process";
   import { Visualizer } from "$lib/visualizer.svelte";
   import {
@@ -267,6 +267,27 @@
   let tickerFlash = $state("");
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let tickerFlashTimer;
+  /** Ctrl+C: the playing song's Spotify link, or the station's address. */
+  async function copyCurrentLink() {
+    const t = /** @type {any} */ (loadedTrack);
+    let link = "";
+    if (t?.isLocal) link = t.isStream ? t.path : "";
+    else if (t?.uri?.asString) {
+      const [, kind, id] = String(t.uri.asString).split(":");
+      if (kind && id) link = `https://open.spotify.com/${kind}/${id}`;
+    }
+    if (!link) {
+      flashTicker(t ? "YOUR OWN FILES HAVE NO SPOTIFY LINK" : "NOTHING PLAYING TO COPY", 2500);
+      return;
+    }
+    try {
+      await invoke("copy_text", { text: link });
+      flashTicker(t.isStream ? "STATION ADDRESS COPIED" : "SPOTIFY LINK COPIED", 2000);
+    } catch {
+      flashTicker("COULDN'T COPY THE LINK", 2500);
+    }
+  }
+
   /** @param {string} text @param {number} [ms] how long it stays */
   function flashTicker(text, ms = 1800) {
     tickerFlash = text;
@@ -415,12 +436,27 @@
   // ("audio key error"), leaving later songs silent. A single press still
   // loads at once; presses in quick succession wait until they stop.
   let lastLoadAt = 0;
+  // After Spotify refuses a key for asking too often (code 2), no new song is
+  // asked for until its wait is over: each ask in between would only stretch
+  // the limit (the idea of librespot #1844, done here since it isn't merged).
+  let keyBackoffUntil = 0;
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let pendingLoad;
   /** @param {string} uri @param {number} positionMs */
   async function requestSpotifyLoad(uri, positionMs) {
     clearTimeout(pendingLoad);
     const now = performance.now();
+    const hold = keyBackoffUntil - now;
+    if (hold > 0) {
+      flashTicker(`WAITING FOR SPOTIFY, ${Math.ceil(hold / 1000)} S`, Math.min(hold, 4000));
+      pendingLoad = setTimeout(() => {
+        if (loadedTrack?.isLocal || loadedTrack?.uri?.asString !== uri) return;
+        if (playerState != "playing" && playerState != "paused") return;
+        lastLoadAt = performance.now();
+        invoke("load_track", { uri, positionMs, play: playerState == "playing" }).catch(handleError);
+      }, hold);
+      return;
+    }
     const burst = now - lastLoadAt < 600;
     lastLoadAt = now;
     if (!burst) {
@@ -636,22 +672,35 @@
             "often clears it. It isn't your internet, your settings or your Premium.";
     const s = /** @type {any} */ (await invoke("soloist_status").catch(() => null));
     const ready = !!(s?.installed && s?.has_key && s?.paired);
-    const yes = await ask(
+    // Spotify said it's the account, and Soloist is set up: nothing to ask,
+    // the songs go through Soloist (it stays on in later runs too).
+    if (code === 1 && ready) {
+      await invoke("soloist_set_mode", { on: true }).catch(() => {});
+      retryThroughSoloist();
+      flashTicker("SPOTIFY KEEPS THIS ACCOUNT FROM LIBRESPOT: PLAYING THROUGH SOLOIST", 6000);
+      return;
+    }
+    const soloistLabel = ready ? "Play through Soloist" : "Set up Soloist";
+    const choice = await message(
       "Spotify keeps refusing to send this account's songs to Spotiamp+.\n\n" +
         why +
         (ready
-          ? "\n\nSpotify Soloist is set up: play the songs through it now?"
-          : "\n\nSpotify Soloist, Spotify's own player, plays them right here in Spotiamp+. It needs Premium " +
-            "and a key you make on Spotify's developer site; setting it up takes a couple of minutes. Set it up now?") +
-        "\n\n(Or Free Mode, in the right-click menu: Spotiamp+ drives the Spotify app and stays its Winamp face.)",
-      { title: "Spotiamp+", kind: "warning", okLabel: ready ? "Play through Soloist" : "Set up Soloist", cancelLabel: "Not now" },
-    ).catch(() => false);
-    if (!yes) return;
-    if (ready) {
-      await invoke("soloist_set_mode", { on: true }).catch(() => {});
-      retryThroughSoloist();
-    } else {
-      invoke("show_soloist_setup").catch(() => {});
+          ? "\n\nSpotify Soloist is set up and plays them right here. Or Free Mode: Spotiamp+ drives the Spotify app and stays its Winamp face."
+          : "\n\nTwo ways that work: Spotify Soloist, Spotify's own player, plays them right here in Spotiamp+ " +
+            "(it needs Premium and a key you make on Spotify's developer site; a couple of minutes to set up). " +
+            "Or Free Mode: Spotiamp+ drives the Spotify app and stays its Winamp face."),
+      { title: "Spotiamp+", kind: "warning", buttons: { yes: soloistLabel, no: "Free Mode", cancel: "Not now" } },
+    ).catch(() => "Not now");
+    if (choice === soloistLabel || choice === "Yes") {
+      if (ready) {
+        await invoke("soloist_set_mode", { on: true }).catch(() => {});
+        retryThroughSoloist();
+      } else {
+        invoke("show_soloist_setup").catch(() => {});
+      }
+    } else if (choice === "Free Mode" || choice === "No") {
+      await invoke("enter_controller_mode").catch(() => {});
+      await relaunch().catch(() => {});
     }
   }
   /** The refused song again, now that Soloist plays them. */
@@ -1470,6 +1519,14 @@
         emitWindowEvent("playerWindow", { OpenUrlRequested: null });
         return;
       }
+      // Ctrl+C: the playing song's Spotify link (a station's own address).
+      // Text selected on this page is copied as text instead.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "c") {
+        if (e.target && String(window.getSelection?.() ?? "").trim()) return;
+        e.preventDefault();
+        copyCurrentLink();
+        return;
+      }
       // Ctrl+V: Winamp's stop after current (the playlist keeps the switch)
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "v") {
         e.preventDefault();
@@ -1574,6 +1631,8 @@
       refusedThisRun = true;
       clearTimeout(refusedTimer);
       const wait = refusedWaits(code)[streak - 1];
+      // a rate limit: hold other songs back too until this wait is over
+      if (wait && code !== 1) keyBackoffUntil = performance.now() + wait;
       if (wait) {
         flashTicker(`SPOTIFY HELD THE SONG BACK, TRYING AGAIN IN ${wait / 1000} S`, wait);
         // picked up again on a rebuilt player just now: from that spot

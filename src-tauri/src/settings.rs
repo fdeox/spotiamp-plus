@@ -15,7 +15,8 @@ use tauri::LogicalPosition;
 pub fn get_config_dir() -> Option<PathBuf> {
     // A folder of its own instead (the smoke test's copy): a test run then
     // never touches the user's settings, history or skin.
-    let path = std::env::var_os("SPOTIAMP_CONFIG_DIR").map(PathBuf::from).or_else(|| {
+    // Portable mode (portable.rs): the data folder next to the app.
+    let path = std::env::var_os("SPOTIAMP_CONFIG_DIR").map(PathBuf::from).or_else(crate::portable::data_dir).or_else(|| {
         ProjectDirs::from("org.darkbits", "", "spotiamp").map(|pd| pd.config_dir().to_path_buf())
     });
     if let Some(path) = path.clone()

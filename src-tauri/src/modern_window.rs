@@ -271,7 +271,7 @@ fn virtual_screen(app: &AppHandle) -> (i32, i32, u32, u32) {
 
 fn build_window(app: &AppHandle) -> Result<WebviewWindow, tauri::Error> {
     let always_on_top = Settings::current().player.always_on_top;
-    let window = tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::App("modern".into()))
+    let window = crate::portable::webview(tauri::WebviewWindowBuilder::new(app, LABEL, tauri::WebviewUrl::App("modern".into())))
         .title("Spotiamp+")
         .decorations(false)
         .shadow(false)

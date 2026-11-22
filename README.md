@@ -23,10 +23,16 @@ internet radio go in the same playlist.
 Spotify Premium streams directly, through
 [librespot](https://github.com/librespot-org/librespot). With a Free account,
 Spotiamp+ runs in Free Mode: it becomes the Winamp face of the official Spotify
-app and drives it, lyrics and album art included. A Premium account Spotify
-won't serve to librespot can play through Spotify Soloist, Spotify's own
-player: Spotiamp+ offers to set it up when it happens. Signing in always
-happens on Spotify's own page.
+app and drives it, lyrics and album art included. Signing in always happens on
+Spotify's own page.
+
+> [!NOTE]
+> Spotify is phasing out players like librespot: it has said that accounts
+> which used one within the past year keep working, and newer accounts no
+> longer can. Spotiamp+ notices when Spotify refuses an account's songs and
+> takes you to one of the two ways that still work: **Spotify Soloist**,
+> Spotify's own player running inside Spotiamp+ (Premium, a couple of minutes
+> to set up), or **Free Mode** (any account). Same windows, same skins.
 
 ## Music
 
@@ -211,12 +217,17 @@ to share. Every December, Rewind looks back on your year.
 Updates come through right-click, *Help*, *Check for updates*. Windows 10 and
 11 (x64) for now.
 
+**Portable:** the release also has a portable zip. Unzip it anywhere (a USB
+stick too) and it keeps its settings, history, skins and Spotify sign-in in a
+`data` folder next to it. An installed copy can switch with right-click,
+*Portable mode*.
+
 <details>
 <summary><b>Keyboard shortcuts</b></summary>
 
 These work in the main window and in every other window. In the Library,
-typing searches, so only `Ctrl+D`, `Ctrl+V`, `Ctrl+J`, `Ctrl+L` and `F1` work
-there. The right-click menu shows each key next to its command, and `F1` opens
+typing searches, so only `Ctrl+D`, `Ctrl+V`, `Ctrl+J`, `Ctrl+L`, `Ctrl+C` and
+`F1` work there. The right-click menu shows each key next to its command, and `F1` opens
 the whole list.
 
 | Key | Action | Key | Action |
@@ -230,10 +241,11 @@ the whole list.
 | `Ctrl+D` | everything twice as big | `F1` | all the shortcuts |
 | `Ctrl+J` | jump to a time | `Ctrl+L` | open a Spotify link or a station |
 | `Alt+E` | show or hide the playlist | `Alt+G` | show or hide the equalizer |
+| `Ctrl+C` | copy the song's Spotify link | | |
 
-In the playlist, `Ctrl+A` selects everything, `Delete` removes, `Enter` plays
-and the arrows move the selection (`Shift` extends it, `Alt` with the arrows
-moves the songs). Letters are shortcuts there, so press `J` and type part of a
+In the playlist, `Ctrl+C` copies the selected songs' links, `Ctrl+A` selects
+everything, `Delete` removes, `Enter` plays and the arrows move the selection
+(`Shift` extends it, `Alt` with the arrows moves the songs). Letters are shortcuts there, so press `J` and type part of a
 name to find a song. In the Library, start typing to jump to the first match.
 
 With global hotkeys on (*Windows* menu): `Ctrl+Alt` with `Insert`, `Home` and

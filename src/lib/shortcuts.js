@@ -29,10 +29,13 @@ export function forwardShortcuts({ keys = MAIN_WINDOW_KEYS } = {}) {
       return;
     }
     if (e.altKey || e.metaKey || e.defaultPrevented) return;
+    // Ctrl+C with text selected (a lyric line, say) copies the text, as anywhere
+    if (e.ctrlKey && k === "c" && String(window.getSelection?.() ?? "").trim()) return;
     // Ctrl+D (scale), Ctrl+V (stop after current), Ctrl+J (jump to time),
-    // Ctrl+L (open a link) and F1 (the key guide) work from every window, even
-    // the Library, whose plain letters search instead
-    const always = (e.ctrlKey && (k === "d" || k === "v" || k === "j" || k === "l")) || (!e.ctrlKey && k === "f1");
+    // Ctrl+L (open a link), Ctrl+C (the playing song's link) and F1 (the key
+    // guide) work from every window, even the Library, whose plain letters
+    // search instead
+    const always = (e.ctrlKey && (k === "d" || k === "v" || k === "j" || k === "l" || k === "c")) || (!e.ctrlKey && k === "f1");
     if (!always && (e.ctrlKey || !keys.has(k))) return;
     e.preventDefault();
     emitWindowEvent("forwardedKey", { key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey });

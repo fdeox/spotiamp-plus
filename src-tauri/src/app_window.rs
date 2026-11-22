@@ -39,7 +39,7 @@ pub fn build_frameless_window(
     // and the page learns the same number before its first paint, so nothing
     // flashes at 1x first (the whole page is CSS-zoomed, see global.css).
     let scale = ui_scale();
-    tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App(route.into()))
+    crate::portable::webview(tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::App(route.into())))
         .title(title)
         .inner_size(
             inner_size.width as f64 * scale,

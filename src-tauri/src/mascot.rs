@@ -237,7 +237,7 @@ fn logical_size(size: u16) -> (f64, f64) {
 
 fn build(app: &AppHandle, size: u16) -> Result<WebviewWindow, tauri::Error> {
     let (w, h) = logical_size(size);
-    tauri::WebviewWindowBuilder::new(app, "mascot", tauri::WebviewUrl::App("mascot".into()))
+    crate::portable::webview(tauri::WebviewWindowBuilder::new(app, "mascot", tauri::WebviewUrl::App("mascot".into())))
         .title("Spotiamp+ Lala")
         .inner_size(w, h)
         // Windows otherwise keeps a window at least ~136 px wide

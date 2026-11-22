@@ -35,7 +35,7 @@ fn current() -> &'static Mutex<Option<Card>> {
 
 fn build(app: &AppHandle) -> Result<WebviewWindow, tauri::Error> {
     let scale = crate::app_window::ui_scale();
-    tauri::WebviewWindowBuilder::new(app, "osd", tauri::WebviewUrl::App("osd".into()))
+    crate::portable::webview(tauri::WebviewWindowBuilder::new(app, "osd", tauri::WebviewUrl::App("osd".into())))
         .title("Spotiamp+ now playing")
         .inner_size(WIDTH * scale, HEIGHT * scale)
         .initialization_script(format!("window.__SPOTIAMP_UI_SCALE__ = {scale};"))

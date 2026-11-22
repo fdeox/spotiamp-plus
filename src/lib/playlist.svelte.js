@@ -495,6 +495,14 @@ export class Playlist {
             } else if (ctrl && e.key.toLowerCase() == "a") {
                 e.preventDefault();
                 this.selectedRows = [...this.rows];
+            } else if (ctrl && !e.altKey && e.key.toLowerCase() == "c") {
+                // Ctrl+C: the selected songs' Spotify links; nothing selected,
+                // the playing song's (the main window has it). Selected text
+                // is copied as text, as anywhere.
+                if (String(window.getSelection?.() ?? "").trim()) return;
+                e.preventDefault();
+                if (this.selectedRows.length && !this.hidden) this.copySelectedLinks();
+                else emitWindowEvent("forwardedKey", { key: e.key, shift: e.shiftKey, ctrl: true });
             } else if (ctrl && !e.altKey && e.key.toLowerCase() == "v") {
                 // Ctrl+V: Winamp's stop after current
                 e.preventDefault();
@@ -1243,6 +1251,27 @@ export class Playlist {
     /** Spotify uris of the selected rows (local files can't be loved or linked). */
     selectedSpotifyUris() {
         return this.selectedRows.filter((r) => !r.isLocal).map((r) => r.uri.asString);
+    }
+
+    /** Ctrl+C: the selected songs' Spotify links, and a station's own address,
+     *  one a line, in the playlist's order. */
+    async copySelectedLinks() {
+        const links = this.selectedRows.flatMap((r) => {
+            const a = /** @type {any} */ (r);
+            if (a.isLocal) return a.isStream && a.path ? [a.path] : [];
+            const [, kind, id] = String(a.uri?.asString ?? "").split(":");
+            return kind && id ? [`https://open.spotify.com/${kind}/${id}`] : [];
+        });
+        if (!links.length) {
+            this.notify("Your own files have no Spotify link");
+            return;
+        }
+        try {
+            await invoke("copy_text", { text: links.join("\n") });
+            this.notify(links.length === 1 ? "Link copied" : `${links.length} links copied`);
+        } catch {
+            this.notify("Couldn't copy the link");
+        }
     }
 
     /**

@@ -223,11 +223,11 @@ impl SpotifySession {
         let token_received = Arc::new(Mutex::new(false));
         let (abort_tx, abort_rx) = tokio::sync::watch::channel(false);
 
-        let window = tauri::WebviewWindowBuilder::new(
+        let window = crate::portable::webview(tauri::WebviewWindowBuilder::new(
             app,
             "login",
             tauri::WebviewUrl::App("login-proxy".into()),
-        )
+        ))
         .title("Login")
         .inner_size(600.0, 800.0)
         .closable(true)

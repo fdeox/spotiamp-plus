@@ -393,6 +393,16 @@
         return;
       }
       updateAvailable = update.version;
+      // the portable copy: the installer would put a second copy in AppData,
+      // so the new portable zip comes from the Releases page instead
+      if (portableOn) {
+        const go = await ask(
+          `Spotiamp+ ${update.version} is available (you have ${update.currentVersion}).\n\nThis is the portable copy: open the Releases page to download the new portable zip? Unzip it over this folder and your settings stay.`,
+          { title: "Update available", kind: "info" },
+        );
+        if (go) await invoke("open_external", { target: "releases" }).catch(() => {});
+        return;
+      }
       const wanted = await ask(
         `Spotiamp+ ${update.version} is available (you have ${update.currentVersion}).\n\nDownload and install it now?`,
         { title: "Update available", kind: "info" },
@@ -423,6 +433,35 @@
   // Winamp's global hotkeys (Ctrl+Alt with Ins, Home, End, PgUp, PgDn and the
   // arrows), wherever you are. Opt-in.
   let globalHotkeys = $state(false);
+  // Portable mode (portable.rs): settings in a data folder next to the app
+  let portableOn = $state(false);
+  async function togglePortable() {
+    const s = /** @type {any} */ (await invoke("portable_status").catch(() => null));
+    if (!s) return;
+    if (!s.canSwitch) {
+      await message(
+        "Spotiamp+ is installed in a folder it can't write to, so it can't keep its settings next to itself there. " +
+          "The portable zip from the Releases page can go in any folder you like (a USB stick too).",
+        { title: "Portable mode", kind: "info" },
+      );
+      return;
+    }
+    const on = !s.portable;
+    const ok = await ask(
+      on
+        ? "Keep Spotiamp+'s settings, history, skins and Spotify sign-in in a \"data\" folder next to the app instead of AppData?\n\n" +
+            "They're copied over now, then Spotiamp+ restarts. Copy the whole folder anywhere and it comes along."
+        : "Keep the settings in AppData again?\n\nThey're copied back now (the data folder stays), then Spotiamp+ restarts.",
+      { title: "Portable mode", kind: "info" },
+    );
+    if (!ok) return;
+    try {
+      await invoke("set_portable", { on });
+      await relaunch();
+    } catch (e) {
+      await message(`Couldn't switch portable mode.\n\n${e}`, { title: "Portable mode", kind: "error" });
+    }
+  }
   async function toggleGlobalHotkeys() {
     globalHotkeys = !globalHotkeys;
     await invoke("set_global_hotkeys", { enabled: globalHotkeys }).catch(() => {});
@@ -456,6 +495,7 @@
       audioQuality = [96, 160].includes(settings?.quality) ? settings.quality : 320;
       taskbarExtras = Boolean(settings?.taskbar_extras);
       globalHotkeys = Boolean(settings?.global_hotkeys);
+      portableOn = Boolean((/** @type {any} */ (await invoke("portable_status").catch(() => null)))?.portable);
       osdEnabled = Boolean(settings?.osd);
       mascotOn = settings?.mascot !== false;
       mascotSize = settings?.mascot_size ?? 56;
@@ -557,17 +597,6 @@
     }
   }
 
-  /** @param {string[]} uris */
-  async function copySpotifyLinks(uris) {
-    const text = uris.map((u) => `https://open.spotify.com/track/${u.split(":").pop()}`).join("\n");
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast(uris.length === 1 ? "Link copied" : `${uris.length} links copied`);
-    } catch {
-      showToast("Couldn't copy the link");
-    }
-  }
-
   /** @param {string} name @param {string[]} uris */
   async function addSelectionToList(name, uris) {
     for (const uri of uris) await invoke("add_to_list", { name, uri }).catch(() => {});
@@ -597,7 +626,7 @@
             ? menuLists.map((name) => ({ text: menuText(name), action: () => addSelectionToList(name, uris) }))
             : [{ text: "No lists yet (Playlist ▸ Save as a list…)", enabled: false }],
         },
-        { text: uris.length === 1 ? "Copy Spotify link" : `Copy ${uris.length} Spotify links`, action: () => copySpotifyLinks(uris) },
+        { text: uris.length === 1 ? "Copy Spotify link" : `Copy ${uris.length} Spotify links`, accelerator: "Ctrl+C", action: () => playlist.copySelectedLinks() },
       );
     }
     if (local && !local.isStream) {
@@ -778,6 +807,7 @@
       { text: "Always on top", checked: alwaysOnTop, action: toggleAlwaysOnTop },
       { text: "Taskbar extras (title, progress, buttons)", checked: taskbarExtras, action: toggleTaskbarExtras },
       { text: "Global hotkeys (Ctrl+Alt+…)", checked: globalHotkeys, action: toggleGlobalHotkeys },
+      { text: "Portable mode (settings next to the app)", checked: portableOn, action: togglePortable },
       ...(controllerMode
         ? []
         : [{ text: "Show the song on screen when it changes", checked: osdEnabled, action: toggleOsd }]),
