@@ -596,8 +596,14 @@
   // the player on a fresh sink. Reload the current track on the new device at the
   // same spot so the switch is heard without the user pressing play again.
   // Spotify refusing songs (songRefused): how long to wait before asking
-  // again, the timer, and whether Free Mode was offered this run.
-  const REFUSED_WAITS = [3000, 5000, 10000];
+  // again, the timer, and whether Free Mode was offered this run. By the
+  // reason Spotify gave (lib.rs LAST_KEY_CODE; librespot #1844): code 2 is a
+  // rate limit that passes within about a minute when asked again after
+  // waits, code 1 comes for every song of some accounts and waiting doesn't
+  // clear it, so the way round is offered at once.
+  /** @param {number} code */
+  const refusedWaits = (code) =>
+    code === 2 ? [3000, 5000, 10000, 10000, 10000, 10000, 10000] : code === 1 ? [3000] : [3000, 5000, 10000];
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let refusedTimer;
   let freeModeOffered = false;
@@ -608,20 +614,26 @@
    * Spotiamp+ itself (set up once, or just turned on when it is); Free Mode
    * named as the other way. Only those it happens to ever see this.
    * @param {boolean} played whether a song played before, this run
+   * @param {number} code why Spotify said it refused (1: the account, 2: too many asks)
    */
-  async function offerFreeMode(played) {
+  async function offerFreeMode(played, code) {
     freeModeOffered = true;
     // (from now on the right-click menu has Spotify Soloist too)
     try {
       localStorage.setItem("soloist-relevant", "1");
     } catch {}
-    const why = played
-      ? "Songs played fine a moment ago, so this is Spotify holding back for a while after many " +
-        "requests. It usually passes in a few minutes."
-      : "No song has played yet this time. Spotify does this to some accounts, mostly newer ones, in " +
-        "every app built on librespot, the engine Spotiamp+ plays with. With an older account it's " +
-        "usually Spotify holding back after many requests: closing Spotiamp+ for 10 to 15 minutes " +
-        "often clears it. It isn't your internet, your settings or your Premium.";
+    const why =
+      code === 1
+        ? "Spotify says it's this account: it does this to some accounts, mostly newer ones, in every app " +
+          "built on librespot, the engine Spotiamp+ plays with, and waiting doesn't clear it. It isn't your " +
+          "internet, your settings or your Premium."
+        : played
+          ? "Songs played fine a moment ago, so this is Spotify holding back for a while after many " +
+            "requests. It usually passes in a few minutes."
+          : "No song has played yet this time. Spotify does this to some accounts, mostly newer ones, in " +
+            "every app built on librespot, the engine Spotiamp+ plays with. With an older account it's " +
+            "usually Spotify holding back after many requests: closing Spotiamp+ for 10 to 15 minutes " +
+            "often clears it. It isn't your internet, your settings or your Premium.";
     const s = /** @type {any} */ (await invoke("soloist_status").catch(() => null));
     const ready = !!(s?.installed && s?.has_key && s?.paired);
     const yes = await ask(
@@ -1533,10 +1545,11 @@
     const audioDeviceSubscription = listen("audioDeviceChanged", () =>
       reapplyAfterDeviceChange(),
     );
-    // Spotify refused the song's key (lib.rs: songRefused). It behaves like a
-    // rate limit, so no skipping on: wait 3, 5, then 10 s and ask for the same
-    // song again. Still refused after that: say what's going on, and offer
-    // Free Mode, which plays through the Spotify app.
+    // Spotify refused the song's key (lib.rs: songRefused). No skipping on:
+    // wait and ask for the same song again (refusedWaits: up to about a
+    // minute for a rate limit, once for an account Spotify refuses). Still
+    // refused after that: say what's going on, and offer Soloist and Free
+    // Mode, which play the songs another way.
     // Soloist just came on (set up in its window, or turned on): the song
     // Spotify refused, through it now
     const soloistReadySubscription = listen("soloistReady", () => {
@@ -1556,11 +1569,11 @@
       if (again) invoke("show_soloist_setup").catch(() => {});
     });
     const refusedSubscription = listen("songRefused", (e) => {
-      const { uri, streak, played } = /** @type {{ uri: string, streak: number, played: boolean }} */ (e.payload);
+      const { uri, streak, played, code = 0 } = /** @type {{ uri: string, streak: number, played: boolean, code?: number }} */ (e.payload);
       if (loadedTrack?.uri?.asString !== uri) return;
       refusedThisRun = true;
       clearTimeout(refusedTimer);
-      const wait = REFUSED_WAITS[streak - 1];
+      const wait = refusedWaits(code)[streak - 1];
       if (wait) {
         flashTicker(`SPOTIFY HELD THE SONG BACK, TRYING AGAIN IN ${wait / 1000} S`, wait);
         // picked up again on a rebuilt player just now: from that spot
@@ -1571,8 +1584,8 @@
         }, wait);
         return;
       }
-      flashTicker("SPOTIFY WON'T SEND SONGS RIGHT NOW", 6000);
-      if (!freeModeOffered) offerFreeMode(played);
+      flashTicker(code === 1 ? "SPOTIFY WON'T SEND THIS ACCOUNT'S SONGS HERE" : "SPOTIFY WON'T SEND SONGS RIGHT NOW", 6000);
+      if (!freeModeOffered) offerFreeMode(played, code);
     });
     // the song didn't load on the player just rebuilt (lib.rs
     // note_player_rebuilt): once more, at the same spot

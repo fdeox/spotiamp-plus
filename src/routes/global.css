@@ -59,6 +59,8 @@ body[data-skin="cherry"] {
     --skin-volume: url(/src/static/assets/skins/cherry/VOLUME.BMP);
     --skin-balance: url(/src/static/assets/skins/cherry/BALANCE.BMP);
     --skin-eqmain: url(/src/static/assets/skins/cherry/EQMAIN.BMP);
+    /* the frame of Spotiamp+'s windows: Winamp's GEN.BMP in this colouring */
+    --skin-gen: url(/src/static/assets/skins/cherry/GEN.BMP);
     --skin-gentl: url(/src/static/assets/skins/cherry/gen-tiles/gen_tl.png);
     --skin-genfill: url(/src/static/assets/skins/cherry/gen-tiles/gen_fill.png);
     --skin-gentr: url(/src/static/assets/skins/cherry/gen-tiles/gen_tr.png);
@@ -87,6 +89,7 @@ body[data-skin="amber"] {
     --skin-volume: url(/src/static/assets/skins/amber/VOLUME.BMP);
     --skin-balance: url(/src/static/assets/skins/amber/BALANCE.BMP);
     --skin-eqmain: url(/src/static/assets/skins/amber/EQMAIN.BMP);
+    --skin-gen: url(/src/static/assets/skins/amber/GEN.BMP);
     --skin-gentl: url(/src/static/assets/skins/amber/gen-tiles/gen_tl.png);
     --skin-genfill: url(/src/static/assets/skins/amber/gen-tiles/gen_fill.png);
     --skin-gentr: url(/src/static/assets/skins/amber/gen-tiles/gen_tr.png);
@@ -115,6 +118,7 @@ body[data-skin="emerald"] {
     --skin-volume: url(/src/static/assets/skins/emerald/VOLUME.BMP);
     --skin-balance: url(/src/static/assets/skins/emerald/BALANCE.BMP);
     --skin-eqmain: url(/src/static/assets/skins/emerald/EQMAIN.BMP);
+    --skin-gen: url(/src/static/assets/skins/emerald/GEN.BMP);
     --skin-gentl: url(/src/static/assets/skins/emerald/gen-tiles/gen_tl.png);
     --skin-genfill: url(/src/static/assets/skins/emerald/gen-tiles/gen_fill.png);
     --skin-gentr: url(/src/static/assets/skins/emerald/gen-tiles/gen_tr.png);

@@ -34,6 +34,10 @@ import { canvasOf } from "./genex.js";
 
 const HELD_DELAY = 400;
 const HELD_REPEAT = 50;
+// the room the right side keeps when the window is narrow (the search row
+// and a few columns), and the narrowest the tree gets for it
+const VIEW_MIN = 280;
+const TREE_MIN = 100;
 
 export class MlView {
   /**
@@ -209,6 +213,11 @@ export class MlView {
     const bottom = this.h > 2 ? this.h - 2 : this.h;
     // view_ml.cpp: the tree, the Library button under it, the divider
     let divX = this.ldiv;
+    // (a narrow window takes from the tree first, down to TREE_MIN, so the
+    // list stays in sight: Winamp hid the whole right side instead, and the
+    // divider had to be dragged back to find it. ldiv stays as it was left,
+    // so the tree is that wide again in a wider window.)
+    if (divX >= 32 && divX > W - VIEW_MIN) divX = Math.max(Math.min(divX, TREE_MIN), W - VIEW_MIN);
     if (divX > W - 41) divX = W - 9;
     if (divX < 32) divX = 0;
     else if (divX > W) divX = W;
@@ -618,8 +627,14 @@ export class MlView {
       const h = list.hit(x, y);
       if (!h) return;
       if ("edge" in h) {
-        const col = list.columns[/** @type {number} */ (h.edge)];
-        return this.grab(e, { kind: "column", list, name, col, start: x, w0: col.w });
+        // (columns squeezed into a narrow list are sized from what's seen:
+        // they all keep those widths from now on)
+        const fit = list.fitted;
+        if (fit) list.keepShown();
+        const i = /** @type {number} */ (h.edge);
+        const col = list.columns[i];
+        const next = fit ? list.columns[i + 1] : undefined;
+        return this.grab(e, { kind: "column", list, name, col, start: x, w0: col.w, fit, next, n0: next?.w ?? 0 });
       }
       if ("header" in h) {
         const hi = h.header ?? -1;
@@ -692,7 +707,8 @@ export class MlView {
       return;
     }
     if (d.kind === "ldiv") {
-      this.ldiv = Math.round(x - d.off);
+      // (no further right than the list's room lets it be drawn)
+      this.ldiv = Math.round(Math.min(x - d.off, Math.max(TREE_MIN, this.w - VIEW_MIN)));
       this.invalidate();
     } else if (d.kind === "div1") {
       const vw = /** @type {any} */ (this.view).w || 1;
@@ -717,7 +733,13 @@ export class MlView {
       } else bar.set(pos);
       this.invalidate();
     } else if (d.kind === "column") {
-      d.col.w = Math.max(0, Math.round(d.w0 + x - d.start));
+      const w = Math.round(d.w0 + x - d.start);
+      if (d.next) {
+        // (squeezed columns: the next one gives or takes, so they still fit)
+        const both = d.w0 + d.n0;
+        d.col.w = Math.max(8, Math.min(both - 8, w));
+        d.next.w = both - d.col.w;
+      } else d.col.w = Math.max(d.fit ? 8 : 0, d.fit ? Math.min(d.w0, w) : w);
       this.invalidate();
     } else if (d.kind === "button") {
       const b = /** @type {Button} */ (d.button);

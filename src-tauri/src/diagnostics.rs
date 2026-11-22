@@ -61,9 +61,11 @@ fn build(error: Option<&str>) -> String {
         }
         use std::sync::atomic::Ordering;
         out.push_str(&format!(
-            "This run: Spotify songs started {} time(s), song keys refused {} time(s)\n",
+            "This run: Spotify songs started {} time(s), song keys refused {} time(s) (code 1: {}, code 2: {})\n",
             crate::SONGS_STARTED_RUN.load(Ordering::SeqCst),
             crate::KEYS_REFUSED_RUN.load(Ordering::SeqCst),
+            crate::KEYS_REFUSED_CODE1.load(Ordering::SeqCst),
+            crate::KEYS_REFUSED_CODE2.load(Ordering::SeqCst),
         ));
     }
     if let Some(error) = error.filter(|e| !e.trim().is_empty()) {

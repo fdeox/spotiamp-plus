@@ -12,6 +12,8 @@ import { icon, sortArrow, splitArrow, treeArrow } from "./icons.js";
 /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
 
 const TEXT = DT.LEFT | DT.VCENTER | DT.SINGLELINE | DT.NOPREFIX;
+// the narrowest a column is squeezed to in a narrow list (ListView.fit)
+const MIN_COL = 44;
 
 /** What every control draws with: the sheet, the font's height, measures. */
 export class Look {
@@ -594,9 +596,58 @@ export class ListView {
     this.pressedHeader = -1;
     /** @type {Rect} */
     this.body = { x: 0, y: 0, w: 0, h: 0 };
+    /** the columns' widths as drawn: their own, or squeezed to fit a narrow list */
+    this.shown = /** @type {number[]} */ ([]);
+    this.fitted = false;
+  }
+  /** column i's width as drawn @param {number} i */
+  cw(i) {
+    return this.shown.length === this.columns.length ? this.shown[i] : this.columns[i].w;
   }
   get totalW() {
-    return this.columns.reduce((s, c) => s + c.w, 0);
+    return this.columns.reduce((s, c, i) => s + this.cw(i), 0);
+  }
+  /** the squeezed widths become the columns' own (a column is sized in a narrow list) */
+  keepShown() {
+    this.columns.forEach((c, i) => (c.w = this.cw(i)));
+    this.fitted = false;
+  }
+  /**
+   * Columns wider than the list squeezed into it, the wide ones most, none
+   * under MIN_COL (one already narrower stays) and all together to no less
+   * than half their width (past that the text is gone; the rest scrolls, as
+   * before): a narrow Library shows more of its columns than the first two.
+   * Winamp kept them as they were; in a list as wide as they are, they
+   * still are.
+   * @param {number} room
+   */
+  fit(room) {
+    const want = this.columns.map((c) => c.w);
+    const own = want.reduce((a, b) => a + b, 0);
+    let excess = own - Math.max(room, Math.ceil(own / 2));
+    this.fitted = false;
+    if (own <= room || excess <= 0 || room <= 0) {
+      this.shown = want;
+      return;
+    }
+    const ws = want.slice();
+    for (let k = 0; k < 4 && excess > 0; k++) {
+      const give = ws.map((v) => Math.max(0, v - MIN_COL));
+      const total = give.reduce((a, b) => a + b, 0);
+      if (total <= 0) break;
+      const f = Math.min(1, excess / total);
+      for (let i = 0; i < ws.length; i++) ws[i] -= Math.floor(give[i] * f);
+      excess = ws.reduce((a, b) => a + b, 0) - room;
+    }
+    // (what the rounding left over comes off the widest)
+    while (excess > 0) {
+      const i = ws.indexOf(Math.max(...ws));
+      if (ws[i] <= MIN_COL) break;
+      ws[i]--;
+      excess--;
+    }
+    this.shown = ws;
+    this.fitted = ws.some((v, i) => v !== want[i]);
   }
   get top() {
     return this.vbar.pos;
@@ -614,6 +665,8 @@ export class ListView {
     const HH = sz.hThick;
     this.vbar.arrow = sz.vArrow;
     this.hbar.arrow = sz.hArrow;
+    // (squeezed to the room left of the scrollbar it will have)
+    this.fit(w - (this.count * this.rowH > h - this.hdrH ? VW : 0));
     let needV = false;
     let needH = false;
     for (let k = 0; k < 3; k++) {
@@ -644,8 +697,8 @@ export class ListView {
     // the header (DrawHeaderItem), and the rest of its row
     let cx = x - hs;
     this.columns.forEach((col, i) => {
-      this.paintHeaderItem(ops, look, col, { x: cx, y, w: col.w, h: this.hdrH }, i === this.pressedHeader, headClip);
-      cx += col.w;
+      this.paintHeaderItem(ops, look, col, { x: cx, y, w: this.cw(i), h: this.hdrH }, i === this.pressedHeader, headClip);
+      cx += this.cw(i);
     });
     if (cx < x + b.w) fill(ops, cx, y, x + b.w - cx, this.hdrH, c.hdrempty);
     // the rows
@@ -676,14 +729,15 @@ export class ListView {
       this.columns.forEach((col, k) => {
         const cell = cells[k];
         const t = typeof cell === "string" ? cell : cell?.t;
-        const visible = colX + col.w > b.x && colX < b.x + b.w;
+        const cw = this.cw(k);
+        const visible = colX + cw > b.x && colX < b.x + b.w;
         if (visible && typeof cell === "object" && cell?.stars !== undefined) {
           // a rating: its stars, or one faint star when there's none
           const n = cell.stars;
           const sy = ry + Math.floor((this.rowH - 11) / 2);
           for (let s = 0; s < Math.max(1, n); s++) {
             const sx = colX + 5 + s * 12;
-            if (sx + 11 > colX + col.w) break;
+            if (sx + 11 > colX + cw) break;
             const pic = g.tint(starMask(n > 0), bg, fg);
             if (sx >= b.x && sx + 11 <= b.x + b.w) ops.push(img(pic, sx, sy));
           }
@@ -692,9 +746,9 @@ export class ListView {
           const color = typeof cell === "object" && cell.dim ? blend(fg, bg, 80) : fg;
           // (the first column's label runs to 2 px from its edge, the others' to 6)
           const right = k === 0 ? 2 : 6;
-          text(ops, t, { x: colX + 6, y: ry, w: col.w - 6 - right, h: this.rowH }, color, f, rowClip);
+          text(ops, t, { x: colX + 6, y: ry, w: cw - 6 - right, h: this.rowH }, color, f, rowClip);
         }
-        colX += col.w;
+        colX += cw;
       });
     }
     this.vbar.paint(ops, g, this.rect);
@@ -753,7 +807,7 @@ export class ListView {
     if (py >= y && py < y + this.hdrH && px >= x && px < x + this.body.w) {
       let cx = x - this.hbar.pos;
       for (let i = 0; i < this.columns.length; i++) {
-        const right = cx + this.columns[i].w;
+        const right = cx + this.cw(i);
         if (Math.abs(px - right) <= 3) return { edge: i };
         if (px >= cx && px < right) return { header: i };
         cx = right;
@@ -769,9 +823,10 @@ export class ListView {
   /** the column at x, and where in it @param {number} px */
   columnAt(px) {
     let cx = this.rect.x - this.hbar.pos;
-    for (const col of this.columns) {
-      if (px >= cx && px < cx + col.w) return { col, dx: px - cx };
-      cx += col.w;
+    for (let i = 0; i < this.columns.length; i++) {
+      const w = this.cw(i);
+      if (px >= cx && px < cx + w) return { col: this.columns[i], dx: px - cx };
+      cx += w;
     }
     return null;
   }

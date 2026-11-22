@@ -257,12 +257,21 @@ impl log::Log for WatchedLogger {
         self.0.enabled(metadata)
     }
     fn log(&self, record: &log::Record) {
-        if record.level() == log::Level::Error
-            && record.target().starts_with("librespot_core::audio_key")
-            && record.args().to_string().starts_with("error audio key")
-        {
-            LAST_KEY_REFUSED_MS.store(now_ms(), std::sync::atomic::Ordering::SeqCst);
-            KEYS_REFUSED_RUN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if record.level() == log::Level::Error && record.target().starts_with("librespot_core::audio_key") {
+            let line = record.args().to_string();
+            if let Some(codes) = line.strip_prefix("error audio key") {
+                use std::sync::atomic::Ordering;
+                // ("error audio key 0 2": the second byte is why, in hex)
+                let code = codes.split_whitespace().nth(1).and_then(|c| u32::from_str_radix(c, 16).ok()).unwrap_or(0);
+                LAST_KEY_CODE.store(code, Ordering::SeqCst);
+                LAST_KEY_REFUSED_MS.store(now_ms(), Ordering::SeqCst);
+                KEYS_REFUSED_RUN.fetch_add(1, Ordering::SeqCst);
+                match code {
+                    1 => KEYS_REFUSED_CODE1.fetch_add(1, Ordering::SeqCst),
+                    2 => KEYS_REFUSED_CODE2.fetch_add(1, Ordering::SeqCst),
+                    _ => 0,
+                };
+            }
         }
         self.0.log(record);
     }
@@ -605,6 +614,13 @@ static LAST_UNAVAILABLE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::At
 
 /// When Spotify last turned a song's key down (ms since the Unix epoch).
 static LAST_KEY_REFUSED_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Why it did, as Spotify said (undocumented; librespot #1844 gathered what
+/// people saw): 2 comes after many keys asked for quickly and passes within
+/// about a minute when asked again after waits; 1 comes for every song of
+/// some accounts and doesn't pass. 0: not known.
+static LAST_KEY_CODE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+pub(crate) static KEYS_REFUSED_CODE1: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+pub(crate) static KEYS_REFUSED_CODE2: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 /// Songs refused in a row (a song that plays starts it over).
 static REFUSED_STREAK: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 /// Whether a Spotify song has played this run: refused from the very first
@@ -682,7 +698,8 @@ pub(crate) fn spawn_event_forwarder(player_window: WebviewWindow, mut channel: P
                 log::warn!("Spotify refused this song's key ({streak} in a row); waiting before asking again");
                 let uri = track_id.to_uri().unwrap_or_default();
                 let played = PLAYED_THIS_RUN.load(Ordering::SeqCst);
-                let _ = player_window.emit("songRefused", serde_json::json!({ "uri": uri, "streak": streak, "played": played }));
+                let code = LAST_KEY_CODE.load(Ordering::SeqCst);
+                let _ = player_window.emit("songRefused", serde_json::json!({ "uri": uri, "streak": streak, "played": played, "code": code }));
                 continue;
             }
             if matches!(player_event, PlayerEvent::Playing { .. }) {

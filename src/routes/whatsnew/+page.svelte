@@ -13,6 +13,11 @@
   // version really has; a version without an entry just shows the keys.
   /** @type {Record<string, string[]>} */
   const NOTES = {
+    "0.7.14": [
+      "<b>The Library in a narrow window</b> 📚 keeps its list in sight: the tree on the left gives way first, instead of the whole right side vanishing until the divider was dragged back. The columns squeeze in too, so you see the titles and lengths without scrolling sideways, and widen again with the window.",
+      "<b>Cherry, Amber and Emerald</b> 🎨 dress the Library, lyrics, album art and visualizer in their own colours again, instead of the classic skin's blue grey frame.",
+      "<b>When Spotify holds songs back</b>, Spotiamp+ now reads why. If it's Spotify's limit after many requests, it keeps asking for the same song for up to a minute, which is about how long that lasts, instead of giving up after 18 seconds. If it's the account, which waiting doesn't fix, it offers Spotify Soloist and Free Mode right away.",
+    ],
     "0.7.13": [
       "<b>Modern skins' windows dock</b> 🧲 as in Winamp 5: they snap to each other and to the edges of the screen, and dragging the main window takes everything docked to it along, Spotiamp+'s own windows (the Library, lyrics, album art...) too. Hold Alt to move them all, Shift to move one alone. A window that changes size (its shade, say) brings the ones docked under it along, and its edges snap when you size it.",
       "<b>Sharp text on screens set to 125 %</b> ✨ A modern skin's text, the playlist's rows and the Library are written at the screen's own pixels, as Windows writes them, instead of written small and blown up. The skin's pictures there come out even too: no more letters and logos with some pixels twice as wide as the rest.",
