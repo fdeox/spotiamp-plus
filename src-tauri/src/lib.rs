@@ -17,6 +17,9 @@ mod eqf;
 mod file_drop;
 mod library_window;
 mod art_window;
+#[cfg(target_os = "windows")]
+mod app_audio;
+mod cover;
 mod m3u;
 mod modern_window;
 mod wasabi_text;
@@ -358,12 +361,13 @@ fn start_controller_mode(app_handle: &AppHandle) -> Result<(), StartError> {
     }
     // Local files play through their own engine, Spotify or not, so a free
     // account can still play its own MP3s and FLACs. Without this every
-    // local_* command failed and the file silently never played. Nothing
-    // shares its EQ or spectrum here (the visualizer listens to the loopback).
-    app_handle.manage(std::sync::Mutex::new(local_player::LocalPlayer::new(
-        eq::shared(),
-        Arc::new(std::sync::Mutex::new(visualizer::Visualizer::new())),
-    )));
+    // local_* command failed and the file silently never played. Its
+    // spectrum shows while it plays; the rest of the time the visualizer
+    // records the app Free Mode follows, or the whole output (loopback.rs).
+    let own_viz = Arc::new(std::sync::Mutex::new(visualizer::Visualizer::new()));
+    let local = local_player::LocalPlayer::new(eq::shared(), own_viz.clone());
+    loopback::set_own_player(own_viz, local.playing_flag());
+    app_handle.manage(std::sync::Mutex::new(local));
     player_window::build_window(app_handle).map_err(|e| StartError::WindowCreationFailed {
         window_name: "Player".to_string(),
         e,
@@ -768,6 +772,9 @@ pub fn run() {
             smtc_publish::smtc_set_stopped,
             smtc::smtc_now_playing,
             smtc::smtc_cover,
+            smtc::smtc_apps,
+            smtc::smtc_follow_app,
+            cover::local_cover,
             smtc::smtc_play,
             smtc::smtc_pause,
             smtc::smtc_next,

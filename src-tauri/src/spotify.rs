@@ -49,6 +49,50 @@ pub struct UserPlaylist {
     pub folder: Vec<String>,
 }
 
+/// The songs librespot keeps on disk so a replay doesn't download them again.
+/// Capped: with no limit it grew past 4 GB.
+const AUDIO_CACHE_LIMIT: u64 = 1024 * 1024 * 1024;
+const AUDIO_CACHE_DIR: &str = "audio-cache";
+
+/// The cache folder, or (up to 0.7.13) one of the folders named by two hex
+/// digits that held the songs right in the settings folder.
+pub fn is_song_cache_folder(name: &str) -> bool {
+    name == AUDIO_CACHE_DIR
+        || (name.len() == 2 && name.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+}
+
+/// A folder of its own, because the limit deletes the oldest files under the
+/// folder it's given: in the settings folder that would take the sign-in, the
+/// settings and the skins with it.
+fn audio_cache_dir(config_dir: &std::path::Path) -> std::path::PathBuf {
+    let dir = config_dir.join(AUDIO_CACHE_DIR);
+    move_old_audio_cache(config_dir, &dir);
+    dir
+}
+
+/// The old hex folders move into the cache folder (a rename, same disk), where
+/// the limit then trims them.
+fn move_old_audio_cache(config_dir: &std::path::Path, dir: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(config_dir) else {
+        return;
+    };
+    let mut moved = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if name == AUDIO_CACHE_DIR || !is_song_cache_folder(name) || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let target = dir.join(name);
+        if std::fs::create_dir_all(dir).is_ok() && !target.exists() && std::fs::rename(entry.path(), &target).is_ok() {
+            moved += 1;
+        }
+    }
+    if moved > 0 {
+        log::info!("Moved {moved} song cache folders into {AUDIO_CACHE_DIR}");
+    }
+}
+
 use std::sync::OnceLock;
 static PENDING_AUTH_URL: OnceLock<Mutex<Option<String>>> = OnceLock::new();
 pub fn pending_auth_url() -> &'static Mutex<Option<String>> {
@@ -63,7 +107,8 @@ impl Default for SpotifySession {
     fn default() -> Self {
         let cache = get_config_dir()
             .and_then(|config_dir| {
-                Cache::new(Some(config_dir.clone()), None, Some(config_dir), None).ok()
+                let audio = audio_cache_dir(&config_dir);
+                Cache::new(Some(config_dir), None, Some(audio), Some(AUDIO_CACHE_LIMIT)).ok()
             })
             .expect("a cache to be created");
         let session = Session::new(SessionConfig::default(), Some(cache.clone()));
@@ -1065,6 +1110,42 @@ mod search_tests {
         assert_eq!(super::search_uri_query("serdar  ortaç"), "serdar+orta%C3%A7");
         assert_eq!(super::search_uri_query("AC/DC #1?"), "AC%2FDC+%231%3F");
         assert_eq!(super::search_uri_query("  "), "");
+    }
+}
+
+#[cfg(test)]
+mod audio_cache_tests {
+    use std::fs;
+
+    #[test]
+    fn old_songs_move_and_the_limit_spares_the_settings() {
+        let root = std::env::temp_dir().join(format!("spotiamp-audiocache-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        for dir in ["0a", "ff", "0g", "AB", "modern-skins/ab"] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        for file in ["0a/1111", "0a/2222", "ff/3333"] {
+            fs::write(root.join(file), [0u8; 100]).unwrap();
+        }
+        for file in ["settings.yaml", "credentials.json", "0g/keep", "AB/keep", "modern-skins/ab/skin.txt"] {
+            fs::write(root.join(file), b"x").unwrap();
+        }
+
+        let audio = super::audio_cache_dir(&root);
+        assert!(audio.join("0a/1111").exists() && audio.join("ff/3333").exists());
+        assert!(!root.join("0a").exists() && !root.join("ff").exists());
+        for kept in ["settings.yaml", "credentials.json", "0g/keep", "AB/keep", "modern-skins/ab/skin.txt"] {
+            assert!(root.join(kept).exists(), "{kept} moved");
+        }
+
+        // A limit of two songs: one goes, the settings folder isn't looked at.
+        librespot::core::cache::Cache::new(Some(&root), None, Some(&audio), Some(250)).unwrap();
+        let left = ["0a/1111", "0a/2222", "ff/3333"].iter().filter(|f| audio.join(f).exists()).count();
+        assert_eq!(left, 2);
+        for kept in ["settings.yaml", "credentials.json", "0g/keep", "modern-skins/ab/skin.txt"] {
+            assert!(root.join(kept).exists(), "{kept} pruned");
+        }
+        let _ = fs::remove_dir_all(&root);
     }
 }
 

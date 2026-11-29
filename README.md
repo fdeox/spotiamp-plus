@@ -54,7 +54,9 @@ skin: add your music folders to *Local Media* and they're listed the way
 Winamp listed them, with artist and album filters, track numbers, years,
 genres, ratings and play counts, ready to sort and search. New files show up
 by themselves, and a list of tens of thousands scrolls like one of ten. All
-of this works in Free Mode as well.
+of this works in Free Mode as well, and there right-click, *Follow apps*
+picks which apps Spotiamp+ follows, so a video playing in your browser
+doesn't take over.
 
 For radio, the Library searches thousands of stations by name or genre and
 shows the most listened ones, everywhere or in your country. **Ctrl+L** opens
@@ -157,8 +159,9 @@ Halloween she dresses as a witch, and over New Year she wears a Santa hat.
 
 Lyrics follow the song line by line, and clicking a line jumps there. Spotify
 songs get Spotify's own; your files, radio songs and Free Mode get theirs from
-[LRCLIB](https://lrclib.net). The album art window shows the cover and docks
-with the rest.
+[LRCLIB](https://lrclib.net). The album art window shows the cover, your own
+files' too (the picture inside the file, or a `cover.jpg` or `folder.jpg`
+next to it), and docks with the rest.
 
 The equalizer is Winamp's, with a real ten-band DSP behind it, a preamp,
 presets and `.EQF` files. Turn on AUTO and a curve saved for a song or an
@@ -219,7 +222,7 @@ Updates come through right-click, *Help*, *Check for updates*. Windows 10 and
 
 **Portable:** the release also has a portable zip. Unzip it anywhere (a USB
 stick too) and it keeps its settings, history, skins and Spotify sign-in in a
-`data` folder next to it. An installed copy can switch with right-click,
+`data` folder next to it. An installed copy can switch with right-click, Windows,
 *Portable mode*.
 
 <details>
@@ -246,7 +249,8 @@ the whole list.
 In the playlist, `Ctrl+C` copies the selected songs' links, `Ctrl+A` selects
 everything, `Delete` removes, `Enter` plays and the arrows move the selection
 (`Shift` extends it, `Alt` with the arrows moves the songs). Letters are shortcuts there, so press `J` and type part of a
-name to find a song. In the Library, start typing to jump to the first match.
+name to find a song; `Ctrl+Q` there queues the highlighted one to play next
+and keeps the box open. In the Library, start typing to jump to the first match.
 
 With global hotkeys on (*Windows* menu): `Ctrl+Alt` with `Insert`, `Home` and
 `End` play, pause and stop, `Page Up` and `Page Down` go back and forward, the

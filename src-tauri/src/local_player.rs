@@ -147,6 +147,10 @@ impl LocalPlayer {
     pub fn is_playing(&self) -> bool {
         self.playing.load(Ordering::Relaxed)
     }
+    /// The same flag, for code that can't reach the player (loopback.rs).
+    pub fn playing_flag(&self) -> Arc<AtomicBool> {
+        self.playing.clone()
+    }
 
     /// Drain queued events (the app forwards them to the player window, the way
     /// it forwards the librespot event channel).
@@ -433,32 +437,60 @@ impl Worker {
         // default) and use its OWN default config. Forcing the file's exact rate
         // on a device that can't do it is what made some files fail to open (a
         // silent stop with no log). Anything that doesn't match is resampled.
-        let device = select_output_device().ok_or("no output device")?;
-        let out_cfg = device
-            .default_output_config()
-            .map_err(|e| format!("no output config: {e}"))?;
-        let out_rate = out_cfg.sample_rate().0;
-        let out_channels = (out_cfg.channels() as usize).max(1);
+        // The chosen device can be listed and still not play (a wireless
+        // headset switched off: "device no longer available"), which made
+        // every local file fail to open with nothing heard; then the system
+        // default plays instead.
+        let mut devices = vec![select_output_device().ok_or("no output device")?];
+        if let Some(default) = cpal::default_host().default_output_device()
+            && default.name().ok() != devices[0].name().ok()
+        {
+            devices.push(default);
+        }
+        let mut failures = Vec::new();
+        let mut opened = None;
+        for device in devices {
+            let name = device.name().unwrap_or_else(|_| "?".into());
+            let attempt = (|| -> Result<_, String> {
+                let out_cfg = device
+                    .default_output_config()
+                    .map_err(|e| format!("no output config: {e}"))?;
+                let out_rate = out_cfg.sample_rate().0;
+                let out_channels = (out_cfg.channels() as usize).max(1);
 
-        // Log the format decision so a "plays nothing" report is diagnosable
-        // from spotiamp.log (device chosen, who decodes; the sound's own rate
-        // is known from its first piece, and resampled if it differs).
-        log::info!(
-            "local open: '{}' ({}) -> device '{}' {} Hz {} ch ({} fmt)",
-            path.display(),
-            source.kind(),
-            device.name().unwrap_or_else(|_| "?".into()),
-            out_rate,
-            out_channels,
-            out_cfg.sample_format(),
-        );
+                // Log the format decision so a "plays nothing" report is diagnosable
+                // from spotiamp.log (device chosen, who decodes; the sound's own rate
+                // is known from its first piece, and resampled if it differs).
+                log::info!(
+                    "local open: '{}' ({}) -> device '{}' {} Hz {} ch ({} fmt)",
+                    path.display(),
+                    source.kind(),
+                    name,
+                    out_rate,
+                    out_channels,
+                    out_cfg.sample_format(),
+                );
 
-        // A station: ~1.5 s of sound gathered before it plays, and again after
-        // the network falls behind, so it waits in silence instead of
-        // stuttering (Winamp buffers a stream the same way).
-        let per_second = out_rate as usize * out_channels;
-        let (lead, prebuffer) = if station.is_some() { (per_second * 4, per_second * 3 / 2) } else { (1 << 16, 0) };
-        let stream = self.build_stream(&device, out_rate, out_channels, &ring, &frames_played, prebuffer)?;
+                // A station: ~1.5 s of sound gathered before it plays, and again after
+                // the network falls behind, so it waits in silence instead of
+                // stuttering (Winamp buffers a stream the same way).
+                let per_second = out_rate as usize * out_channels;
+                let (lead, prebuffer) = if station.is_some() { (per_second * 4, per_second * 3 / 2) } else { (1 << 16, 0) };
+                let stream = self.build_stream(&device, out_rate, out_channels, &ring, &frames_played, prebuffer)?;
+                Ok((stream, out_rate, out_channels, lead))
+            })();
+            match attempt {
+                Ok(done) => {
+                    opened = Some(done);
+                    break;
+                }
+                Err(e) => {
+                    log::warn!("local open: '{name}' won't play ({e})");
+                    failures.push(format!("{name}: {e}"));
+                }
+            }
+        }
+        let (stream, out_rate, out_channels, lead) = opened.ok_or_else(|| failures.join("; "))?;
 
         Ok(Active {
             source,

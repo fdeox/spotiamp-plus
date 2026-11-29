@@ -1119,7 +1119,7 @@ export class Playlist {
      */
     skinRows() {
         return {
-            rows: this.rows.map((r) => ({ title: r.displayName ?? "", durationMs: rowMs(r) })),
+            rows: this.rows.map((r) => ({ title: r.displayName ?? "", durationMs: rowMs(r), queued: this.queuePosition(r) })),
             current: this.loadedRow ? this.rows.indexOf(this.loadedRow) : -1,
         };
     }
@@ -1293,14 +1293,18 @@ export class Playlist {
 
     /**
      * Q: add the selected rows to the play-next queue, or take them back out if
-     * they're already queued (a multi-selection goes in playlist order).
+     * they're already queued (a multi-selection goes in playlist order). The
+     * jump box hands its highlighted song instead (Ctrl+Q there).
+     * @param {Row[]} [rows]
      */
-    toggleQueue() {
-        const picked = this.selectedRows.length
-            ? this.selectedRows
-            : this.focusedRow
-              ? [this.focusedRow]
-              : [];
+    toggleQueue(rows) {
+        const picked = rows
+            ? rows
+            : this.selectedRows.length
+              ? this.selectedRows
+              : this.focusedRow
+                ? [this.focusedRow]
+                : [];
         // the queued ones come out, the others go in at the end, in playlist order
         const pickedSet = new Set(picked);
         const queued = new Set(this.queue);

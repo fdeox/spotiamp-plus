@@ -44,16 +44,23 @@ fn installed_dir() -> Option<PathBuf> {
 }
 
 /// Copies a folder's files over another's, leaving the web storage behind
-/// (WebView2 holds it open while the app runs; the pages remake what they need).
+/// (WebView2 holds it open while the app runs; the pages remake what they need)
+/// and the song cache (up to a GB; it fills again as songs play).
 fn copy_tree(from: &Path, to: &Path) -> std::io::Result<u64> {
+    copy_dir(from, to, true)
+}
+
+fn copy_dir(from: &Path, to: &Path, top: bool) -> std::io::Result<u64> {
     let mut files = 0;
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
         let target = to.join(entry.file_name());
         if entry.file_type()?.is_dir() {
-            if entry.file_name() != "webview" {
-                files += copy_tree(&entry.path(), &target)?;
+            let name = entry.file_name();
+            let skip = top && (name == "webview" || name.to_str().is_some_and(crate::spotify::is_song_cache_folder));
+            if !skip {
+                files += copy_dir(&entry.path(), &target, false)?;
             }
         } else if std::fs::copy(entry.path(), &target).is_ok() {
             files += 1;

@@ -69,6 +69,23 @@
     if (!artUrl) status = "none";
   }
 
+  /**
+   * Your own file: the picture inside it, or a cover image in its folder.
+   * @param {string} key
+   * @param {string} path
+   * @param {string} name what the player shows for it
+   */
+  async function loadLocalArt(key, path, name) {
+    status = "loading";
+    artUrl = "";
+    title = name;
+    artist = "";
+    const url = /** @type {string | null} */ (await invoke("local_cover", { path }).catch(() => null));
+    if (key !== curUri) return;
+    artUrl = url ?? "";
+    status = artUrl ? "ok" : "none";
+  }
+
   onMount(() => {
     // a 256 px cover in GEN.BMP's frame
     REACTIVE_WINDOW_SIZE.setSize(275, 290);
@@ -87,10 +104,13 @@
     let unsub;
     subscribeToWindowEvent("art", (e) => {
       const app = !e.uri && e.appSong?.title ? e.appSong : null;
-      const key = e.uri ?? (app ? `app:${app.artist} - ${app.title}` : null);
+      // a local file (a station's path is its address: no cover there)
+      const file = !e.uri && !app && e.path && !/^https?:/i.test(e.path) ? e.path : null;
+      const key = e.uri ?? (app ? `app:${app.artist} - ${app.title}` : file ? `file:${file}` : null);
       if (key !== curUri) {
         curUri = key;
         if (app && key) loadAppArt(key, app);
+        else if (file && key) loadLocalArt(key, file, e.title ?? "");
         else loadArt(e.uri);
       }
     }).then((u) => (unsub = u));

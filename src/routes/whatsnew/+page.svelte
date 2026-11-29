@@ -14,11 +14,16 @@
   /** @type {Record<string, string[]>} */
   const NOTES = {
     "0.7.14": [
-      "<b>Portable mode</b> 🎒 Right-click > <i>Portable mode</i> keeps the settings, history, skins and your Spotify sign-in in a <i>data</i> folder next to the app instead of AppData, so the whole folder can go on a USB stick. There's a ready portable zip on the Releases page too: unzip it anywhere and it starts portable.",
+      "<b>Portable mode</b> 🎒 Right-click > <i>Windows</i> > <i>Portable mode</i> keeps the settings, history, skins and your Spotify sign-in in a <i>data</i> folder next to the app instead of AppData, so the whole folder can go on a USB stick. There's a ready portable zip on the Releases page too: unzip it anywhere and it starts portable.",
       "<b>Ctrl+C copies the Spotify link</b> 🔗 of the song playing, from any window, or in the playlist of the songs you selected, one link a line. On a radio station it copies the station's address. Text you selected (a lyric line) is still copied as text.",
+      "<b>Ctrl+Q in Jump to file</b> ⏭️ puts the highlighted song in the queue to play next, without stopping the one playing, and the box stays open for more. Its place in the queue shows next to it, [1], [2]... Ctrl+Q again takes it back out.",
+      "<b>Covers for your own songs</b> 🖼️ in the album art window: the picture inside the file (MP3, FLAC, M4A...), or a cover.jpg or folder.jpg next to it. Until now only Spotify songs had one. Thanks Snap Back in Time!",
+      "<b>Free Mode follows the apps you pick</b> 🎯 Right-click > <i>Follow apps</i> lists the apps playing something on your PC. Untick one (a browser playing videos, say) and Free Mode leaves it alone: its songs and covers stay out, and a video starting there no longer stops the song you're playing in Spotiamp+. The visualizer listens to the app it follows instead of everything the PC plays, and to Spotiamp+ itself while your own files play.",
       "<b>The Library in a narrow window</b> 📚 keeps its list in sight: the tree on the left gives way first, instead of the whole right side vanishing until the divider was dragged back. The columns squeeze in too, so you see the titles and lengths without scrolling sideways, and widen again with the window.",
       "<b>Cherry, Amber and Emerald</b> 🎨 dress the Library, lyrics, album art and visualizer in their own colours again, instead of the classic skin's blue grey frame.",
+      "<b>Your own songs play even when the output you picked is switched off</b> 🎧 (a wireless headset, say): they go to the PC's default output instead of not playing at all.",
       "<b>When Spotify holds songs back</b>, Spotiamp+ now reads why. If it's Spotify's limit after many requests, it keeps asking for the same song for up to a minute, which is about how long that lasts, instead of giving up after 18 seconds. If it's the account, which waiting doesn't fix, it offers Spotify Soloist and Free Mode right away.",
+      "<b>The song cache stops at 1 GB</b> 💾 The Spotify songs Spotiamp+ keeps for replays had no limit and could fill several GB over the months. Now the oldest ones make room, and the cache has its own <i>audio-cache</i> folder.",
     ],
     "0.7.13": [
       "<b>Modern skins' windows dock</b> 🧲 as in Winamp 5: they snap to each other and to the edges of the screen, and dragging the main window takes everything docked to it along, Spotiamp+'s own windows (the Library, lyrics, album art...) too. Hold Alt to move them all, Shift to move one alone. A window that changes size (its shade, say) brings the ones docked under it along, and its edges snap when you size it.",
@@ -199,6 +204,7 @@
       title: "Playlist",
       keys: [
         ["J", "Jump to a track by name"],
+        ["Ctrl+Q in the jump box", "Play the highlighted track next"],
         ["Q", "Play the selected track next"],
         ["Enter", "Play the selected track"],
         ["Del", "Remove the selected tracks"],

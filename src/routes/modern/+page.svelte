@@ -644,7 +644,7 @@
 
   /** Each box: its title on the frame, what's typed in it, and the size of its insides (1x px). */
   const DIALOGS = {
-    jump: { title: "Jump to File", placeholder: "jump to file…", hint: "", w: 300, h: 220 },
+    jump: { title: "Jump to File", placeholder: "jump to file… Enter plays, Ctrl+Q plays next", hint: "", w: 300, h: 220 },
     time: { title: "Jump to Time", placeholder: "jump to time, like 1:23", hint: "", w: 300, h: 46 },
     url: {
       title: "Open Location",
@@ -667,7 +667,7 @@
   let dialog = $state(null);
   let dialogText = $state("");
   let dialogActive = $state(0);
-  /** the playlist's songs, for the jump box @type {{ title: string, durationMs: number }[]} */
+  /** the playlist's songs, for the jump box (queued: place in the queue, 0 when not) @type {{ title: string, durationMs: number, queued?: number }[]} */
   let listRows = $state([]);
   let listCurrent = $state(-1);
   /** @type {HTMLInputElement | undefined} */
@@ -826,6 +826,11 @@
     } else if (e.key === "Enter") {
       e.preventDefault();
       submitDialog();
+    } else if (dialog?.kind === "jump" && e.ctrlKey && !e.altKey && e.key.toLowerCase() === "q") {
+      // play next, the box stays open (Ctrl+Alt is AltGr, typing @ on a Turkish keyboard)
+      e.preventDefault();
+      const hit = jumpMatches[dialogActive];
+      if (hit) emitWindowEvent("skinPlaylistCommand", { queue: hit.i });
     } else if (dialog?.kind === "jump" && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
       dialogActive = Math.max(0, Math.min(jumpMatches.length - 1, dialogActive + (e.key === "ArrowDown" ? 1 : -1)));
@@ -1185,7 +1190,7 @@
                 submitDialog();
               }}
             >
-              {hit.i + 1}. {hit.title}
+              {#if listRows[hit.i]?.queued}[{listRows[hit.i].queued}]&nbsp;{/if}{hit.i + 1}. {hit.title}
             </div>
           {:else}
             <div class="sp-dialog-hint">{listRows.some((r) => !r.title) ? "loading names…" : "no match"}</div>

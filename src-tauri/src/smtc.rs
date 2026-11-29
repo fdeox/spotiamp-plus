@@ -35,6 +35,131 @@ pub struct Cover {
     pub data_url: String,
 }
 
+/// The app Free Mode follows right now (its media session's app id), for the
+/// visualizer to record that app alone (app_audio.rs).
+static FOLLOWED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+fn set_followed(id: Option<String>) {
+    if let Ok(mut followed) = FOLLOWED.lock() {
+        *followed = id;
+    }
+}
+
+/// The app Free Mode is following, if any.
+pub fn followed_app() -> Option<String> {
+    FOLLOWED.lock().ok().and_then(|f| f.clone())
+}
+
+/// The apps unticked under Follow apps (Settings, by app id).
+fn left_alone() -> Vec<String> {
+    crate::settings::Settings::current().playlist.free_ignored_apps.clone()
+}
+
+fn is_left_alone(list: &[String], id: &str) -> bool {
+    list.iter().any(|i| i.eq_ignore_ascii_case(id))
+}
+
+/// A name to show for an app id. Windows names a media session's app by its
+/// id: the exe for most programs ("Spotify.exe", "chrome"), sometimes with a
+/// suffix ("Brave.EMH5..."), a Store app's "family!entry", or a hash (Firefox).
+pub fn app_name(id: &str) -> String {
+    let base = id.rsplit(['\\', '/', '!']).next().unwrap_or(id);
+    let base = base.strip_suffix(".exe").or_else(|| base.strip_suffix(".EXE")).unwrap_or(base);
+    let first = base.split('.').next().unwrap_or(base);
+    let known = match first.to_lowercase().as_str() {
+        "308046b0af4a39cb" | "firefox" => "Firefox",
+        "msedge" => "Microsoft Edge",
+        "chrome" => "Google Chrome",
+        "spotify" => "Spotify",
+        "brave" => "Brave",
+        "opera" => "Opera",
+        "vlc" => "VLC",
+        "wacup" => "WACUP",
+        "winamp" => "Winamp",
+        "foobar2000" => "foobar2000",
+        "microsoft" | "zunemusic" => "Media Player",
+        _ => "",
+    };
+    if !known.is_empty() {
+        return known.into();
+    }
+    // a Store app: the name Windows shows for it (its entry is often just
+    // "App": Apple Music, WhatsApp...)
+    if let Some(name) = store_name(id) {
+        return name;
+    }
+    let first = match id.split_once('!') {
+        // no name from Windows: the package's ("AppleInc.AppleMusicWin_..." -> AppleMusicWin)
+        Some((family, _)) if first.eq_ignore_ascii_case("app") => {
+            let package = family.rsplit_once('_').map_or(family, |(name, _)| name);
+            package.rsplit('.').next().unwrap_or(package)
+        }
+        _ => first,
+    };
+    let mut chars = first.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().chain(chars).collect(),
+        None => id.to_string(),
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn store_name(id: &str) -> Option<String> {
+    use windows::core::HSTRING;
+    if !id.contains('!') {
+        return None;
+    }
+    let info = windows::ApplicationModel::AppInfo::GetFromAppUserModelId(&HSTRING::from(id)).ok()?;
+    let name = info.DisplayInfo().ok()?.DisplayName().ok()?.to_string();
+    let name = name.trim();
+    (!name.is_empty() && !name.starts_with("ms-resource:")).then(|| name.to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn store_name(_id: &str) -> Option<String> {
+    None
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct App {
+    pub id: String,
+    pub name: String,
+    pub followed: bool,
+    pub playing: bool,
+}
+
+/// The Follow apps menu: the apps holding a media session now, and the ones
+/// unticked earlier (so they can be ticked again while they're closed).
+#[tauri::command]
+pub async fn smtc_apps() -> Vec<App> {
+    let now = tauri::async_runtime::spawn_blocking(imp::apps).await.unwrap_or_default();
+    let left_alone = left_alone();
+    let mut apps: Vec<App> = Vec::new();
+    for (id, playing) in now {
+        if id.is_empty() || apps.iter().any(|a| a.id.eq_ignore_ascii_case(&id)) {
+            continue;
+        }
+        apps.push(App { name: app_name(&id), followed: !is_left_alone(&left_alone, &id), playing, id });
+    }
+    for id in left_alone {
+        if !apps.iter().any(|a| a.id.eq_ignore_ascii_case(&id)) {
+            apps.push(App { name: app_name(&id), followed: false, playing: false, id });
+        }
+    }
+    apps
+}
+
+/// Tick or untick an app under Follow apps.
+#[tauri::command]
+pub fn smtc_follow_app(id: String, follow: bool) {
+    let mut settings = crate::settings::Settings::current_mut();
+    let list = &mut settings.playlist.free_ignored_apps;
+    list.retain(|i| !i.eq_ignore_ascii_case(&id));
+    if !follow {
+        list.push(id);
+    }
+}
+
 #[cfg(target_os = "windows")]
 mod imp {
     use super::{Cover, NowPlaying};
@@ -46,21 +171,48 @@ mod imp {
         GlobalSystemMediaTransportControlsSessionPlaybackStatus as PlaybackStatus,
     };
 
-    /// Prefer Spotify's session when several apps hold one (a browser playing
-    /// a video would otherwise win "current"), falling back to whatever
-    /// Windows considers current.
+    fn id_of(session: &MediaSession) -> String {
+        session.SourceAppUserModelId().map(|id| id.to_string()).unwrap_or_default()
+    }
+
+    fn is_playing(session: &MediaSession) -> bool {
+        session
+            .GetPlaybackInfo()
+            .and_then(|info| info.PlaybackStatus())
+            .map(|status| status == PlaybackStatus::Playing)
+            .unwrap_or(false)
+    }
+
+    fn all_sessions(manager: &Manager) -> Vec<MediaSession> {
+        manager.GetSessions().map(|list| list.into_iter().collect()).unwrap_or_default()
+    }
+
+    /// The session Free Mode follows. Spotify's comes first when several apps
+    /// hold one (a browser playing a video would otherwise win "current"),
+    /// then whatever Windows considers current, then any app that's playing.
+    /// Apps unticked under Follow apps are passed over every time.
     fn session() -> Option<MediaSession> {
         let manager = Manager::RequestAsync().ok()?.get().ok()?;
-        if let Ok(sessions) = manager.GetSessions() {
-            for candidate in &sessions {
-                if let Ok(id) = candidate.SourceAppUserModelId()
-                    && id.to_string().to_lowercase().contains("spotify")
-                {
-                    return Some(candidate);
-                }
-            }
-        }
-        manager.GetCurrentSession().ok()
+        let left_alone = super::left_alone();
+        let followed = |s: &MediaSession| !super::is_left_alone(&left_alone, &id_of(s));
+        let sessions = all_sessions(&manager);
+        let pick = sessions
+            .iter()
+            .find(|s| id_of(s).to_lowercase().contains("spotify") && followed(s))
+            .cloned()
+            .or_else(|| manager.GetCurrentSession().ok().filter(|s| followed(s)))
+            .or_else(|| sessions.iter().find(|s| followed(s) && is_playing(s)).cloned())
+            .or_else(|| sessions.iter().find(|s| followed(s)).cloned());
+        super::set_followed(pick.as_ref().map(id_of));
+        pick
+    }
+
+    /// Every app holding a media session now, for the Follow apps menu.
+    pub fn apps() -> Vec<(String, bool)> {
+        let Some(manager) = Manager::RequestAsync().ok().and_then(|op| op.get().ok()) else {
+            return Vec::new();
+        };
+        all_sessions(&manager).iter().map(|s| (id_of(s), is_playing(s))).collect()
     }
 
     pub fn now_playing() -> NowPlaying {
@@ -217,6 +369,9 @@ mod imp {
     pub fn seek(_position_ms: u64) -> bool {
         false
     }
+    pub fn apps() -> Vec<(String, bool)> {
+        Vec::new()
+    }
 }
 
 // The WinRT calls block on .get(), so every command hops onto the blocking
@@ -270,4 +425,21 @@ pub async fn smtc_seek(position_ms: u64) -> bool {
     tauri::async_runtime::spawn_blocking(move || imp::seek(position_ms))
         .await
         .unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::app_name;
+
+    #[test]
+    fn apps_get_a_name_people_know() {
+        assert_eq!(app_name("Spotify.exe"), "Spotify");
+        assert_eq!(app_name("Brave.EMH5QZ3RFQZ2BWQ7MHYFVGRCUA"), "Brave");
+        assert_eq!(app_name("308046B0AF4A39CB"), "Firefox");
+        assert_eq!(app_name("potplayermini64.exe"), "Potplayermini64");
+        // a Store app whose entry is just "App" (Apple Music): Windows' name
+        // when it's installed, else its package's, never "App"
+        let apple = app_name("AppleInc.AppleMusicWin_nzyj5cx40ttypa!App");
+        assert!(apple == "Apple Music" || apple == "AppleMusicWin", "{apple}");
+    }
 }

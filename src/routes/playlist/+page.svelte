@@ -123,8 +123,9 @@
 
   // --- J: jump to file (Winamp) ---
   // A search box over the track list: type to filter the whole playlist, move
-  // with the arrows, Enter plays, Esc closes. Opened by J here or in the main
-  // window.
+  // with the arrows, Enter plays, Ctrl+Q queues it to play next (again: takes
+  // it back out) and leaves the box open, Esc closes. Opened by J here or in
+  // the main window.
   let jumpQuery = $state("");
   let jumpActive = $state(0);
   /** @type {HTMLInputElement | undefined} */
@@ -208,6 +209,11 @@
     if (e.key === "Escape") {
       e.preventDefault();
       closeJump();
+    } else if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === "q") {
+      // (Ctrl+Alt is AltGr: AltGr+Q types @ on a Turkish keyboard)
+      e.preventDefault();
+      const hit = jumpMatches[jumpActive];
+      if (hit) playlist.toggleQueue([hit.row]);
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const step = e.key === "ArrowDown" ? 1 : -1;
@@ -288,6 +294,8 @@
   onMount(() => {
     const commands = subscribeToWindowEvent("skinPlaylistCommand", (c) => {
       if (typeof c.play === "number") playlist.rows[c.play]?.play();
+      // its jump box's Ctrl+Q
+      if (typeof c.queue === "number" && playlist.rows[c.queue]) playlist.toggleQueue([playlist.rows[c.queue]]);
       if (typeof c.remove === "number") playlist.removeAt(c.remove);
       if (Array.isArray(c.move)) playlist.moveRow(c.move[0], c.move[1]);
       // the rows selected in the skin's playlist: the menus act on them
@@ -548,7 +556,7 @@
     if (menuBusy) return;
     menuBusy = true;
     try {
-      await Promise.all([loadAudioDevices(), loadAlwaysOnTop(), loadMenuLists(), loadLastfm(), loadModernSkin(), loadVisualizerOn(), loadSoloistShown()]);
+      await Promise.all([loadAudioDevices(), loadAlwaysOnTop(), loadMenuLists(), loadLastfm(), loadModernSkin(), loadVisualizerOn(), loadSoloistShown(), loadFollowApps()]);
       // Order matters here. Tauri's popup holds this page's resource table
       // locked on a worker until the menu closes, while it waits for the main
       // thread to show it; closing or creating a menu runs ON the main thread
@@ -695,6 +703,27 @@
         text: "Disconnect",
         action: () => invoke("lastfm_disconnect").then(() => showToast("Last.fm disconnected")).catch(() => {}),
       },
+    ];
+  }
+
+  // Free Mode's Follow apps: every app holding a media session (and the ones
+  // unticked before). An unticked app is left alone: its songs, its cover,
+  // and its sound in the visualizer.
+  let followApps = $state(/** @type {{ id: string, name: string, followed: boolean, playing: boolean }[]} */ ([]));
+  async function loadFollowApps() {
+    if (!controllerMode) return;
+    followApps = /** @type {any} */ (await invoke("smtc_apps").catch(() => [])) ?? [];
+  }
+  function followItems() {
+    if (!followApps.length) return [{ text: "No app is playing anything right now", enabled: false }];
+    return [
+      ...followApps.map((a) => ({
+        text: a.name,
+        checked: a.followed,
+        action: () => invoke("smtc_follow_app", { id: a.id, follow: !a.followed }).catch(() => {}),
+      })),
+      { item: /** @type {const} */ ("Separator") },
+      { text: "Unticked apps are left alone", enabled: false },
     ];
   }
 
@@ -909,7 +938,7 @@
       },
       sep,
       ...(controllerMode
-        ? [{ text: "Premium sign-in…", action: switchToPremium }]
+        ? [{ text: "&Follow apps", items: followItems() }, { text: "Premium sign-in…", action: switchToPremium }]
         : [
             { text: "Free Mode: play through the Spotify app…", action: switchToFree },
             ...(soloistShown ? [{ text: "Spotify Soloist: Spotify's own player…", action: () => invoke("show_soloist_setup").catch(() => {}) }] : []),
@@ -2296,7 +2325,7 @@
         bind:this={jumpInput}
         bind:value={jumpQuery}
         onkeydown={onJumpKey}
-        placeholder="jump to file…"
+        placeholder="jump to file… Enter plays, Ctrl+Q plays next"
         spellcheck="false"
         aria-label="Jump to file"
       />
@@ -2314,7 +2343,7 @@
               jumpPlay(hit.row);
             }}
           >
-            {hit.n}. {hit.row.displayName}
+            {#if playlist.queuePosition(hit.row)}[{playlist.queuePosition(hit.row)}]&nbsp;{/if}{hit.n}. {hit.row.displayName}
           </div>
         {:else}
           <div class="jump-empty">{jumpLoadingNames ? "loading names…" : "no match"}</div>

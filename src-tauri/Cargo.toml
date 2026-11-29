@@ -85,6 +85,9 @@ discord-rich-presence = "0.2"
 objc2-app-kit = { version = "0.3.2", features = ["NSGraphics", "NSWindow"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+# #[implement] (app_audio.rs, a COM callback) names windows_core directly;
+# the same version the windows crate already uses
+windows-core = "0.61"
 windows = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_UI_Shell",
@@ -126,6 +129,11 @@ windows = { version = "0.61", features = [
     "Win32_Storage_EnhancedStorage",
     # Soloist runs in a job object (it ends with us) and an earlier run's is found by its path
     "Win32_System_JobObjects",
+    # Free Mode's visualizer records the app it follows alone (app_audio.rs)
+    "Win32_Media_Audio",
+    "Win32_System_Diagnostics_ToolHelp",
+    # ...and names a Store app in Follow apps as Windows does (AppInfo)
+    "ApplicationModel",
     "Win32_System_ProcessStatus",
     "Win32_Security",
 ] }

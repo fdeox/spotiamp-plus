@@ -200,6 +200,10 @@ pub struct PlaylistSettings {
     /// Free Mode shows the Spotify app's queue while the app plays (webapi.rs).
     #[serde(default)]
     pub free_queue: bool,
+    /// Apps Free Mode leaves alone (their media session app ids), unticked
+    /// under Follow apps: their songs, covers and sound (smtc.rs).
+    #[serde(default)]
+    pub free_ignored_apps: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Hash)]
