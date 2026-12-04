@@ -154,6 +154,9 @@ body {
 
 .sprite {
     background: var(--sprite-url);
+    /* Winamp never tiled a skin's pictures: one smaller than the usual size
+       showed its own first rows or columns again (GitHub issue #20) */
+    background-repeat: no-repeat;
     position: absolute;
     display: inline-block;
     /* No transform: scale here — the whole window scales via `body { zoom }`

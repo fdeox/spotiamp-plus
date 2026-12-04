@@ -2436,13 +2436,17 @@
   }
 
   /* ------ SEEK POSITION ------ */
+  /* Winamp's parts of POSBAR.BMP: the bar 248x10 at 0, the handle 29x10 at
+     248 (pressed at 278). Never repeated: a skin's smaller POSBAR.BMP (some
+     are 7 px high) used to show its first rows again below (issue #20). */
   .seek-position-sprite {
     --sprite-url: var(--skin-posbar);
     --sprite-x: 16px;
     --sprite-y: 72px;
-    width: 249px;
+    width: 248px;
     height: 10px;
     background-position: 0px 0px;
+    background-repeat: no-repeat;
   }
 
   #seek-position {
@@ -2450,17 +2454,18 @@
     cursor: var(--skin-cur-posbar, url(/src/static/assets/skins/base-2.91/POSBAR.CUR)), default;
   }
 
+  /* (11 px high and centred: its picture starts on the bar's top row) */
   #seek-position::-webkit-slider-thumb {
-    background: var(--skin-posbar);
+    background: var(--skin-posbar) no-repeat;
     appearance: none;
-    width: 28px;
+    width: 29px;
     height: 11px;
     margin-bottom: 1px;
-    background-position: -249px 11px;
+    background-position: -248px 1px;
   }
 
   #seek-position::-webkit-slider-thumb:active {
-    background-position: -278px 11px;
+    background-position: -278px 1px;
   }
 
   /* ------ /SEEK POSITION ------ */

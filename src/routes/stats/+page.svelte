@@ -1008,7 +1008,7 @@
     box-shadow: inset 1px 0 0 var(--skin-genexdivider, #0e1a0e);
   }
   .st-scroll::-webkit-slider-thumb {
-    background: var(--skin-pledit);
+    background: var(--skin-pledit) no-repeat;
     appearance: none;
     width: 8px;
     height: 18px;

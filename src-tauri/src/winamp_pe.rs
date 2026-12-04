@@ -175,6 +175,16 @@ pub fn paint(p: &PePaint) -> Option<PePainted> {
             let (left, right, ypos) = (12, width - 20, 22 + pos * row_h);
             let mut endp = right;
             let mut r = RECT { left, top: ypos, right: endp, bottom: ypos + row_h };
+            // the whole row in its colour first: at a scale the text's own
+            // background comes out a pixel or two short of the row, and the
+            // bitmap's black showed under every name (Winamp at 1x never had it)
+            if scaled {
+                let old_brush = SelectObject(dc, HGDIOBJ(brush.0));
+                let old_pen = SelectObject(dc, null_pen);
+                let _ = Rectangle(dc, left, ypos, 1 + right, 1 + ypos + row_h);
+                SelectObject(dc, old_pen);
+                SelectObject(dc, old_brush);
+            }
             SetTextColor(dc, rgb(fg));
             SetBkColor(dc, rgb(bg));
             if time >= 0 {
@@ -415,5 +425,31 @@ mod tests {
         assert_eq!((big.w, big.h), (509, 124));
         assert_eq!((big.row_h, big.rows), (painted.row_h, painted.rows));
         assert_eq!(big.rgba.len(), 509 * 124 * 4);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn no_black_under_the_names_at_a_scale() {
+        // white names on blue: nothing may come out black (the bitmap's own
+        // black showed under every name at 125 %)
+        let rows: Vec<PeRow> = (1..=9)
+            .map(|i| PeRow { name: format!("{i}. Boss Cat - I Like the Way You Kiss Me"), time: 126, sel: 0, fg: None })
+            .collect();
+        for size in [10, 12, 14] {
+            for scale in [1.0, 1.25, 1.5, 1.75] {
+                let p = PePaint {
+                    face: "Arial".into(),
+                    size,
+                    w: 243,
+                    h: 232,
+                    rows: rows.clone(),
+                    colors: [[255, 255, 255], [0, 255, 0], [0, 0, 198], [0, 0, 128]],
+                    scale,
+                };
+                let painted = paint(&p).expect("painted");
+                let black = painted.rgba.chunks_exact(4).filter(|px| px[..3] == [0, 0, 0]).count();
+                assert_eq!(black, 0, "size {size} at {scale}: {black} black pixels");
+            }
+        }
     }
 }

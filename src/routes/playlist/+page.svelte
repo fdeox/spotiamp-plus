@@ -2633,7 +2633,7 @@
   }
 
   input.scroll-bar::-webkit-slider-thumb {
-    background: var(--skin-pledit);
+    background: var(--skin-pledit) no-repeat;
     appearance: none;
     width: 8px;
     height: 18px;
@@ -2912,7 +2912,8 @@
     --y: var(--playlist-h);
     --sprite-x: calc(var(--x) * 25px + 75px);
     --sprite-y: calc(var(--y) * 29px - 9px);
-    background-position: 154px -72px;
+    /* PLEDIT.BMP's corner at x 126 (was 154px: right only for a 280 px wide picture) */
+    background-position: -126px -72px;
   }
   /* ------ /PLAYLIST ------ */
 
