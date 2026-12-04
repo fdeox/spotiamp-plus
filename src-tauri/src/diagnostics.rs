@@ -32,7 +32,13 @@ fn build(error: Option<&str>) -> String {
     out.push_str(&format!("Windows: {}\n", windows_version()));
     out.push_str(&format!(
         "Mode: {}\n",
-        if settings.controller_mode { "Free Mode (drives the Spotify app)" } else { "Premium (built-in playback)" }
+        if settings.controller_mode {
+            "Free Mode (drives the Spotify app)"
+        } else if settings.soloist_mode {
+            "Premium (through Soloist)"
+        } else {
+            "Premium (built-in playback)"
+        }
     ));
     let devices = crate::spotify::list_output_devices();
     let device_state = match &player.audio_device {

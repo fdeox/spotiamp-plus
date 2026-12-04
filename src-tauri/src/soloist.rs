@@ -382,6 +382,8 @@ struct Wanted {
     started: bool,
     /// stopped by the window: Soloist's pause shows as Stopped
     stopped: bool,
+    /// paused by the window, not by the song running out
+    asked_pause: bool,
 }
 
 struct Engine {
@@ -619,9 +621,61 @@ struct Live {
     position_ms: u64,
     anchor_ms: u64,
     speed: f64,
+    /// the song's length (0: not known)
+    duration_ms: u64,
+    /// when the last position came in, by this PC's clock
+    local_anchor_ms: u64,
+    /// when the song was seen running into its end (0: not)
+    ran_out_at: u64,
 }
 
+/// How close to its end a song that stops counts as finished (event delays).
+const END_SLACK_MS: u64 = 3000;
+
 impl Live {
+    /// The position by this PC's clock (the server's may be off by seconds).
+    fn local_position(&self, now: u64) -> u64 {
+        if self.status == "playing" && self.local_anchor_ms > 0 {
+            self.position_ms + (now.saturating_sub(self.local_anchor_ms) as f64 * self.speed.max(0.0)) as u64
+        } else {
+            self.position_ms
+        }
+    }
+
+    /// Soloist says nothing when a song ends with nothing after it (autoplay
+    /// off): it just pauses. So a stop seen while the song was at its end
+    /// is noted, to tell it from a pause.
+    fn note_end(&mut self, now: u64) {
+        if self.duration_ms > 0 && self.status == "playing" && self.local_position(now) + END_SLACK_MS >= self.duration_ms {
+            self.ran_out_at = now;
+        }
+    }
+
+    /// The song ran out (just now), or it rests at its end.
+    fn ran_out(&self, now: u64) -> bool {
+        (self.ran_out_at > 0 && now.saturating_sub(self.ran_out_at) < 5000)
+            || (self.duration_ms > 0 && self.position_ms + END_SLACK_MS >= self.duration_ms)
+    }
+
+    fn set_item(&mut self, app: &AppHandle, item: &serde_json::Value) {
+        if let Some(uri) = item["uri"].as_str() {
+            self.track(app, uri);
+        }
+        if let Some(ms) = item["decorations"]["playback"]["duration_ms"].as_u64() {
+            self.duration_ms = ms;
+        }
+    }
+
+    /// Our song is over: the window loads the next one of its playlist
+    /// (once, however many of Soloist's events say so).
+    fn finish(&mut self, app: &AppHandle, uri: &str) {
+        self.ran_out_at = 0;
+        let started = wanted().lock().map(|mut w| std::mem::take(&mut w.started)).unwrap_or(false);
+        if started {
+            emit(app, "EndOfTrack", uri, 0);
+        }
+    }
+
     fn position(&self) -> u32 {
         if self.status == "playing" && self.anchor_ms > 0 {
             let gone = now_ms().saturating_sub(self.anchor_ms) as f64 * self.speed.max(0.0);
@@ -637,19 +691,13 @@ impl Live {
             // (right after it starts it says not yet: it's still opening its stored session)
             "auth_state" => log::info!("Soloist: {}", if v["logged_in"].as_bool().unwrap_or(false) { "logged in" } else { "not logged in yet" }),
             "playback_state" => {
-                if let Some(uri) = v["item"]["uri"].as_str() {
-                    self.track(app, uri);
-                }
+                self.set_item(app, &v["item"]);
                 self.anchor(&v["position"]);
                 if let Some(s) = v["status"].as_str() {
                     self.set_status(app, s);
                 }
             }
-            "track_changed" => {
-                if let Some(uri) = v["item"]["uri"].as_str() {
-                    self.track(app, uri);
-                }
-            }
+            "track_changed" => self.set_item(app, &v["item"]),
             "playback_changed" => {
                 if let Some(s) = v["status"].as_str() {
                     self.set_status(app, s);
@@ -674,10 +722,20 @@ impl Live {
     }
 
     fn anchor(&mut self, p: &serde_json::Value) {
+        self.anchor_at(p, now_ms());
+    }
+
+    fn anchor_at(&mut self, p: &serde_json::Value, now: u64) {
         if let Some(ms) = p["position_ms"].as_u64() {
+            self.note_end(now);
             self.position_ms = ms;
-            self.anchor_ms = p["timestamp_ms"].as_u64().unwrap_or_else(now_ms);
+            self.anchor_ms = p["timestamp_ms"].as_u64().unwrap_or(now);
+            self.local_anchor_ms = now;
             self.speed = p["speed"].as_f64().unwrap_or(1.0);
+            // it plays on from elsewhere (a jump back): not the end after all
+            if self.speed > 0.0 && ms + END_SLACK_MS < self.duration_ms {
+                self.ran_out_at = 0;
+            }
         }
     }
 
@@ -693,15 +751,19 @@ impl Live {
         let was_ours = self.ours();
         let (wanted_uri, started) = wanted().lock().map(|w| (w.uri.clone(), w.started)).unwrap_or_default();
         self.uri = uri.to_string();
+        self.duration_ms = 0;
+        self.ran_out_at = 0;
         // it went on to a song of its own (autoplay, the context's next):
-        // our song is over; the window loads the next one of its playlist
+        // our song is over
         if was_ours && started && uri != wanted_uri {
             send(command_msg("pause"));
-            emit(app, "EndOfTrack", &wanted_uri, 0);
+            self.finish(app, &wanted_uri);
         }
     }
 
     fn set_status(&mut self, app: &AppHandle, status: &str) {
+        let now = now_ms();
+        self.note_end(now);
         let before = std::mem::replace(&mut self.status, status.to_string());
         if !self.ours() {
             return;
@@ -713,6 +775,8 @@ impl Live {
                 if let Ok(mut w) = wanted().lock() {
                     w.started = true;
                     w.stopped = false;
+                    // (playing again, also when started from elsewhere)
+                    w.asked_pause = w.pending && w.paused;
                     if w.pending {
                         w.pending = false;
                         apply = Some((w.position_ms, w.paused));
@@ -730,20 +794,18 @@ impl Live {
                 emit(app, "Playing", &uri, self.position());
             }
             "paused" => {
-                let stopped = wanted().lock().map(|w| w.stopped).unwrap_or(false);
+                let (stopped, asked) = wanted().lock().map(|w| (w.stopped, w.asked_pause)).unwrap_or((false, false));
                 if stopped {
                     emit(app, "Stopped", &uri, 0);
+                } else if !asked && self.ran_out(now) {
+                    // the song ended with nothing after it
+                    self.finish(app, &uri);
                 } else {
                     emit(app, "Paused", &uri, self.position());
                 }
             }
             // done with it and nothing after: the end of our song
-            "idle" if before == "playing" || before == "paused" => {
-                let started = wanted().lock().map(|w| w.started).unwrap_or(false);
-                if started {
-                    emit(app, "EndOfTrack", &uri, 0);
-                }
-            }
+            "idle" if before == "playing" || before == "paused" => self.finish(app, &uri),
             _ => {}
         }
     }
@@ -764,7 +826,7 @@ fn emit(app: &AppHandle, kind: &str, uri: &str, position_ms: u32) {
 
 pub fn load(uri: &str, position_ms: u32, play: bool) {
     if let Ok(mut w) = wanted().lock() {
-        *w = Wanted { uri: uri.to_string(), position_ms, paused: !play, pending: position_ms > 1000 || !play, started: false, stopped: false };
+        *w = Wanted { uri: uri.to_string(), position_ms, paused: !play, pending: position_ms > 1000 || !play, started: false, stopped: false, asked_pause: !play };
     }
     send(serde_json::json!({ "type": "command", "command": "play", "uri": uri }));
 }
@@ -772,10 +834,14 @@ pub fn play() {
     // (a stopped song was put back to its start by stop(), as librespot's is)
     if let Ok(mut w) = wanted().lock() {
         w.stopped = false;
+        w.asked_pause = false;
     }
     send(command_msg("play"));
 }
 pub fn pause() {
+    if let Ok(mut w) = wanted().lock() {
+        w.asked_pause = true;
+    }
     send(command_msg("pause"));
 }
 pub fn stop() {
@@ -904,6 +970,50 @@ mod job {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A song of 210 s, playing from 200 s at t = 1000.
+    fn near_the_end() -> Live {
+        let mut live = Live { status: "playing".into(), duration_ms: 210_000, ..Default::default() };
+        live.anchor_at(&serde_json::json!({ "position_ms": 200_000, "speed": 1.0 }), 1000);
+        live
+    }
+
+    #[test]
+    fn a_song_that_pauses_at_its_end_has_ended() {
+        // a pause 9.5 s later: 500 ms before the end
+        let mut live = near_the_end();
+        live.note_end(10_500);
+        assert!(live.ran_out(10_600));
+        // Soloist put it back to its start, paused
+        let mut live = near_the_end();
+        live.anchor_at(&serde_json::json!({ "position_ms": 0, "speed": 0.0 }), 10_800);
+        assert!(live.ran_out(10_900));
+        // it rests at its end
+        let live = Live { status: "paused".into(), duration_ms: 210_000, position_ms: 209_500, ..Default::default() };
+        assert!(live.ran_out(0));
+    }
+
+    #[test]
+    fn a_pause_mid_song_or_a_jump_back_is_no_end() {
+        // paused 2 s later, at 202 s
+        let mut live = near_the_end();
+        live.note_end(3000);
+        assert!(!live.ran_out(3100));
+        // jumped back to 10 s from the last seconds: it plays on
+        let mut live = near_the_end();
+        live.anchor_at(&serde_json::json!({ "position_ms": 10_000, "speed": 1.0 }), 10_500);
+        assert!(!live.ran_out(10_600));
+        // an end seen long ago doesn't count for a later pause
+        let mut live = near_the_end();
+        live.note_end(10_500);
+        live.position_ms = 100_000;
+        assert!(!live.ran_out(20_000));
+        // the length not known: never taken as the end
+        let mut live = Live { status: "playing".into(), ..Default::default() };
+        live.anchor_at(&serde_json::json!({ "position_ms": 200_000, "speed": 1.0 }), 1000);
+        live.note_end(500_000);
+        assert!(!live.ran_out(500_000));
+    }
 
     #[test]
     fn a_build_date_is_read_from_its_version_line() {
