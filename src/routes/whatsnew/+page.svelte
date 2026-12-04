@@ -13,6 +13,12 @@
   // version really has; a version without an entry just shows the keys.
   /** @type {Record<string, string[]>} */
   const NOTES = {
+    "0.7.15": [
+      "<b>Spotify Soloist plays the whole playlist</b> ▶️ With Spotify's autoplay off, Soloist just paused at the end of a song and the playlist stopped there. Now Spotiamp+ sees the song run out and goes on to the next one. Thanks dori!",
+      "<b>Skins with small pictures look right</b> 🎨 Some skins draw the position bar, volume or balance smaller than Winamp's, and their first rows came back as glitchy lines (Tekken Emotionless Passion, Mono-Mugen, shortskirtlongjacket...). Now nothing repeats, as in Winamp. Thanks fallenjandro!",
+      "<b>No more black lines in the playlist at 125 %</b>: on screens set to 125 % (or any scale but 100 %), many skins showed a thin black line under every song name.",
+      "<b>Safer</b> 🔒 Spotiamp+ runs on a newer Tauri, and the parts that go online and unpack skins are updated. A skin file can no longer unpack into gigabytes, Spotiamp+'s windows run only its own scripts, and an update installs only if its signature names the version it says it is.",
+    ],
     "0.7.14": [
       "<b>Portable mode</b> 🎒 Right-click > <i>Windows</i> > <i>Portable mode</i> keeps the settings, history, skins and your Spotify sign-in in a <i>data</i> folder next to the app instead of AppData, so the whole folder can go on a USB stick. There's a ready portable zip on the Releases page too: unzip it anywhere and it starts portable.",
       "<b>Ctrl+C copies the Spotify link</b> 🔗 of the song playing, from any window, or in the playlist of the songs you selected, one link a line. On a radio station it copies the station's address. Text you selected (a lyric line) is still copied as text.",
