@@ -523,7 +523,7 @@ fn wear_file(app: &AppHandle, path: &std::path::Path) -> Result<String, String> 
 /// A zip with Winamp 2's main.bmp and no skin.xml: a classic skin.
 fn is_classic_skin(bytes: &[u8]) -> bool {
     let Ok(zip) = zip::ZipArchive::new(std::io::Cursor::new(bytes)) else { return false };
-    let names: Vec<String> = zip.file_names().map(|n| n.replace('\\', "/").to_lowercase()).collect();
+    let names: Vec<String> = zip.file_names().flatten().map(|n| n.replace('\\', "/").to_lowercase()).collect();
     let has = |file: &str| names.iter().any(|n| n == file || n.ends_with(&format!("/{file}")));
     has("main.bmp") && !has("skin.xml")
 }

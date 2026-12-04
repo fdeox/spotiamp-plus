@@ -192,7 +192,7 @@ mod imp {
     /// then whatever Windows considers current, then any app that's playing.
     /// Apps unticked under Follow apps are passed over every time.
     fn session() -> Option<MediaSession> {
-        let manager = Manager::RequestAsync().ok()?.get().ok()?;
+        let manager = Manager::RequestAsync().ok()?.join().ok()?;
         let left_alone = super::left_alone();
         let followed = |s: &MediaSession| !super::is_left_alone(&left_alone, &id_of(s));
         let sessions = all_sessions(&manager);
@@ -209,7 +209,7 @@ mod imp {
 
     /// Every app holding a media session now, for the Follow apps menu.
     pub fn apps() -> Vec<(String, bool)> {
-        let Some(manager) = Manager::RequestAsync().ok().and_then(|op| op.get().ok()) else {
+        let Some(manager) = Manager::RequestAsync().ok().and_then(|op| op.join().ok()) else {
             return Vec::new();
         };
         all_sessions(&manager).iter().map(|s| (id_of(s), is_playing(s))).collect()
@@ -224,7 +224,7 @@ mod imp {
             ..Default::default()
         };
         if let Ok(operation) = session.TryGetMediaPropertiesAsync()
-            && let Ok(props) = operation.get()
+            && let Ok(props) = operation.join()
         {
             out.title = props.Title().map(|s| s.to_string()).unwrap_or_default();
             out.artist = props.Artist().map(|s| s.to_string()).unwrap_or_default();
@@ -273,7 +273,7 @@ mod imp {
     pub fn cover() -> Cover {
         let Some(props) = session()
             .and_then(|s| s.TryGetMediaPropertiesAsync().ok())
-            .and_then(|operation| operation.get().ok())
+            .and_then(|operation| operation.join().ok())
         else {
             return Cover::default();
         };
@@ -287,14 +287,14 @@ mod imp {
     fn picture(
         props: &windows::Media::Control::GlobalSystemMediaTransportControlsSessionMediaProperties,
     ) -> Option<String> {
-        let stream = props.Thumbnail().ok()?.OpenReadAsync().ok()?.get().ok()?;
+        let stream = props.Thumbnail().ok()?.OpenReadAsync().ok()?.join().ok()?;
         let size = stream.Size().ok()?;
         // a cover is tens of KB; anything past a few MB isn't one
         if size == 0 || size > 8 << 20 {
             return None;
         }
         let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0).ok()?).ok()?;
-        let read = reader.LoadAsync(size as u32).ok()?.get().ok()?;
+        let read = reader.LoadAsync(size as u32).ok()?.join().ok()?;
         let mut bytes = vec![0u8; read as usize];
         reader.ReadBytes(&mut bytes).ok()?;
         let kind = stream
@@ -311,25 +311,25 @@ mod imp {
 
     pub fn play() -> bool {
         session()
-            .and_then(|s| s.TryPlayAsync().ok()?.get().ok())
+            .and_then(|s| s.TryPlayAsync().ok()?.join().ok())
             .unwrap_or(false)
     }
 
     pub fn pause() -> bool {
         session()
-            .and_then(|s| s.TryPauseAsync().ok()?.get().ok())
+            .and_then(|s| s.TryPauseAsync().ok()?.join().ok())
             .unwrap_or(false)
     }
 
     pub fn next() -> bool {
         session()
-            .and_then(|s| s.TrySkipNextAsync().ok()?.get().ok())
+            .and_then(|s| s.TrySkipNextAsync().ok()?.join().ok())
             .unwrap_or(false)
     }
 
     pub fn previous() -> bool {
         session()
-            .and_then(|s| s.TrySkipPreviousAsync().ok()?.get().ok())
+            .and_then(|s| s.TrySkipPreviousAsync().ok()?.join().ok())
             .unwrap_or(false)
     }
 
@@ -338,7 +338,7 @@ mod imp {
             .and_then(|s| {
                 s.TryChangePlaybackPositionAsync((position_ms as i64) * 10_000)
                     .ok()?
-                    .get()
+                    .join()
                     .ok()
             })
             .unwrap_or(false)

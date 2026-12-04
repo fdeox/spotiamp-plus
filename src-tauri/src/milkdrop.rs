@@ -1869,8 +1869,17 @@ pub fn milkdrop_status() -> Status {
 }
 
 /// The next frame, saved as a PNG (for the smoke test).
+///
+/// It writes wherever it's told, so it only works while the app runs under
+/// the tests' debugger (which can do anything to the pages already), and only
+/// into a .png: a page can't use it to write over someone's files.
 #[tauri::command(async)]
 pub fn milkdrop_snapshot(path: String) -> Result<(), String> {
+    let debugged = std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
+        .is_ok_and(|args| args.contains("--remote-debugging-port"));
+    if !debugged || !path.to_ascii_lowercase().ends_with(".png") {
+        return Err("snapshots are for the tests only".into());
+    }
     let (reply, answer) = mpsc::channel();
     {
         let running = RUNNING.lock().map_err(|_| "busy")?;

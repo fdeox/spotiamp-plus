@@ -14,17 +14,17 @@
   "license": "MIT",
   "dependencies": {
     "@rgrove/parse-xml": "^3.0.0",
-    "@tauri-apps/api": "^2.11",
-    "@tauri-apps/plugin-dialog": "^2.7",
-    "@tauri-apps/plugin-process": "^2.3.1",
-    "@tauri-apps/plugin-updater": "^2.10.1",
+    "@tauri-apps/api": "~2.12.5",
+    "@tauri-apps/plugin-dialog": "^2.8.4",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "jszip": "^3.10.1"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^3.0",
     "@sveltejs/kit": "^2.63",
     "@sveltejs/vite-plugin-svelte": "^7.1",
-    "@tauri-apps/cli": "^2.11",
+    "@tauri-apps/cli": "~2.12.6",
     "@types/node": "^25.9.1",
     "svelte": "^5.56",
     "svelte-check": "^4.6",

@@ -58,6 +58,22 @@ const PLAIN_CSS = `
 /** @param {string} text */
 const escapeHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/** Whatever in a piece of HTML could run code or take the page elsewhere,
+ *  out: scripts, frames, plugins, forms, event handlers, script: links.
+ *  @param {DocumentFragment} part */
+function makeInert(part) {
+  for (const el of part.querySelectorAll("script, iframe, frame, object, embed, link, meta, base, form, animate, set")) el.remove();
+  for (const el of part.querySelectorAll("*")) {
+    for (const attr of [...el.attributes]) {
+      const name = attr.name.toLowerCase();
+      const url = attr.value.replace(/[\s\u0000-\u001f]/g, "").toLowerCase();
+      if (name.startsWith("on") || (/(^|:)(href|src|action|formaction)$/.test(name) && /^(javascript|vbscript|data:text\/html)/.test(url))) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  }
+}
+
 /** The fonts the frames write in: @font-face only works in the page itself. @param {Look | null} look */
 export function useLookFonts(look) {
   let el = document.getElementById("modern-look-fonts");
@@ -92,11 +108,12 @@ export function paintFrame(host, look, kind, title) {
   const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
   const html = look.frames[`${kind}:${title}`];
   if (html) {
-    root.innerHTML = `<style>${ENGINE_CSS}${FRAME_CSS}:host { ${look.vars} }</style><container class="sp-frame">${html}</container>`;
-    // nothing in a skin's frame runs code here (the engine never writes any)
-    for (const el of root.querySelectorAll("*")) {
-      for (const attr of [...el.attributes]) if (attr.name.startsWith("on")) el.removeAttribute(attr.name);
-    }
+    // nothing in a skin's frame runs code here (the engine never writes any):
+    // it's read where nothing loads or runs, cleaned, and only then shown
+    const part = document.createElement("template");
+    part.innerHTML = `<style>${ENGINE_CSS}${FRAME_CSS}:host { ${look.vars} }</style><container class="sp-frame">${html}</container>`;
+    makeInert(part.content);
+    root.replaceChildren(part.content);
     return frameInsets(look, kind, title);
   }
   const c = look.colors;

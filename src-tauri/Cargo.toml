@@ -66,7 +66,7 @@ tauri-plugin-single-instance = "2"
 # build. `process` provides the relaunch afterwards.
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
-zip = { version = "2.2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 # a modern skin's picture, read out of its file in the Skin Museum (museum.rs)
 flate2 = "1.1"
 base64 = "0.22"
@@ -87,8 +87,8 @@ objc2-app-kit = { version = "0.3.2", features = ["NSGraphics", "NSWindow"] }
 [target.'cfg(target_os = "windows")'.dependencies]
 # #[implement] (app_audio.rs, a COM callback) names windows_core directly;
 # the same version the windows crate already uses
-windows-core = "0.61"
-windows = { version = "0.61", features = [
+windows-core = "0.62"
+windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
@@ -146,7 +146,7 @@ libloading = "0.8"
 # Same version wry/tauri already build, so the WebView2 types line up: used to
 # catch a crashed renderer and reload it (app_window::watch_for_renderer_crash),
 # and for the paths of files dropped from Explorer (file_drop.rs).
-webview2-com = "0.38"
+webview2-com = "0.39"
 
 [profile.dev]
 incremental = true # Compile your binary in smaller steps.

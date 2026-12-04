@@ -223,6 +223,7 @@ fn extract_wsz_bytes(bytes: &[u8]) -> Result<(), String> {
 
     let mut written = Vec::new();
     let mut found_main = false;
+    let mut unpacked = 0u64;
     for i in 0..zip.len() {
         let mut entry = zip
             .by_index(i)
@@ -231,12 +232,8 @@ fn extract_wsz_bytes(bytes: &[u8]) -> Result<(), String> {
             continue;
         }
         // skins usually nest the sheets in a folder — match by basename
-        let name = entry
-            .name()
-            .rsplit(['/', '\\'])
-            .next()
-            .unwrap_or("")
-            .to_uppercase();
+        let Ok(full) = entry.name() else { continue };
+        let name = full.rsplit(['/', '\\']).next().unwrap_or("").to_uppercase();
         if SPRITES.iter().any(|(bmp, _)| *bmp == name)
             || name == "NUMS_EX.BMP"
             || EXTRA_FILES.contains(&name.as_str())
@@ -244,14 +241,21 @@ fn extract_wsz_bytes(bytes: &[u8]) -> Result<(), String> {
         {
             // Real sprite sheets are a few hundred KB at most; refuse anything
             // that would unpack to something huge (skins also come from the
-            // internet now, via the Skin Museum).
-            if entry.size() > 16 * 1024 * 1024 {
-                return Err(format!("{name} in this skin is far too large"));
+            // internet now, via the Skin Museum). The size a file claims can
+            // be a lie (a zip bomb), so the reading itself stops there too.
+            let too_big = || format!("{name} in this skin is far too large");
+            if entry.size() > MAX_SKIN_FILE {
+                return Err(too_big());
             }
-            let mut bytes = Vec::new();
-            entry
-                .read_to_end(&mut bytes)
-                .map_err(|e| format!("Could not read {name} ({e})"))?;
+            let bytes = read_capped(&mut entry)
+                .map_err(|e| format!("Could not read {name} ({e})"))?
+                .ok_or_else(too_big)?;
+            // the same name over and over (a skin can hold it a thousand
+            // times) adds up as well
+            unpacked += bytes.len() as u64;
+            if unpacked > MAX_SKIN_TOTAL {
+                return Err("This skin unpacks to far too much".into());
+            }
             std::fs::write(dir.join(&name), bytes)
                 .map_err(|e| format!("Could not save {name} ({e})"))?;
             if name == "MAIN.BMP" {
@@ -973,14 +977,25 @@ fn zip_file(bytes: &[u8], want: &str) -> Option<Vec<u8>> {
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).ok()?;
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i).ok()?;
-        let name = entry.name().rsplit(['/', '\\']).next().unwrap_or("").to_uppercase();
+        let Ok(full) = entry.name() else { continue };
+        let name = full.rsplit(['/', '\\']).next().unwrap_or("").to_uppercase();
         if name == want {
-            let mut out = Vec::new();
-            std::io::Read::read_to_end(&mut entry, &mut out).ok()?;
-            return Some(out);
+            return read_capped(&mut entry).ok().flatten();
         }
     }
     None
+}
+
+/// The most one file of a skin may unpack to, and all of them together.
+const MAX_SKIN_FILE: u64 = 16 * 1024 * 1024;
+const MAX_SKIN_TOTAL: u64 = 64 * 1024 * 1024;
+
+/// A file out of an archive, read no further than MAX_SKIN_FILE: None if it
+/// goes on past that, whatever size its header claimed.
+fn read_capped(entry: impl Read) -> std::io::Result<Option<Vec<u8>>> {
+    let mut out = Vec::new();
+    entry.take(MAX_SKIN_FILE + 1).read_to_end(&mut out)?;
+    Ok((out.len() as u64 <= MAX_SKIN_FILE).then_some(out))
 }
 
 /// REGION.TXT: for a part of a window ([Normal] and [WindowShade] the main
@@ -1238,5 +1253,30 @@ mod skin_files_tests {
         assert!(!files.has("PLEDIT.TXT"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod size_cap_tests {
+    use super::*;
+    use std::io::{Cursor, Write};
+
+    fn zip_of(name: &str, bytes: &[u8]) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let packed = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        zip.start_file(name, packed).unwrap();
+        zip.write_all(bytes).unwrap();
+        zip.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn a_file_that_unpacks_to_too_much_is_not_read_whole() {
+        // 17 MB of zeros pack to a few KB: a small download, a huge file
+        let bomb = zip_of("skin/MAIN.BMP", &vec![0u8; MAX_SKIN_FILE as usize + 1024 * 1024]);
+        assert!(bomb.len() < 100 * 1024);
+        assert!(zip_file(&bomb, "MAIN.BMP").is_none());
+
+        let fine = zip_of("skin/MAIN.BMP", b"BM a small picture");
+        assert_eq!(zip_file(&fine, "MAIN.BMP").as_deref(), Some(&b"BM a small picture"[..]));
     }
 }
